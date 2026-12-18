@@ -1,0 +1,90 @@
+<?php
+/**
+ * Minimal 0.2 smoke test. Load with:
+ *   php -d extension=./target/debug/libxhsm.so tests/php/smoke.php
+ * Never prints private keys.
+ */
+
+function fail(string $msg): void
+{
+    fwrite(STDERR, "FAIL: $msg\n");
+    exit(1);
+}
+
+function ok(string $msg): void
+{
+    echo "OK: $msg\n";
+}
+
+if (!extension_loaded('xhsm')) {
+    fail('xhsm extension not loaded');
+}
+
+if (xhsm_version() !== '0.2.0') {
+    fail('unexpected version: ' . xhsm_version());
+}
+ok('version ' . xhsm_version());
+
+if (class_exists('Xhsm\\Signature') || class_exists('Xhsm\\Scenario\\Finance') || class_exists('Xhsm\\Sm9')) {
+    fail('deleted classes still registered');
+}
+ok('Signature/Scenario/Sm9 absent');
+
+$pair = Xhsm\Sm2::generateKeyPair();
+$sk = $pair['private_key'];
+$pk = $pair['public_key'];
+if (strlen($sk) !== 64 || strlen($pk) !== 130) {
+    fail('key lengths');
+}
+
+$sig = Xhsm\Sm2::sign($sk, 'hello', Xhsm\Format::DER_HEX);
+if (!Xhsm\Sm2::verify($pk, 'hello', $sig, Xhsm\Format::DER_HEX)) {
+    fail('DER_HEX verify');
+}
+ok('SM2 sign/verify');
+
+$ct = Xhsm\Sm2::encrypt($pk, "\x00bin");
+$pt = Xhsm\Sm2::decrypt($sk, $ct);
+if ($pt !== "\x00bin") {
+    fail('SM2 leading-zero plaintext');
+}
+ok('SM2 encrypt/decrypt preserves leading zero');
+
+try {
+    $bad = $ct;
+    // Flip a C3 byte (offset 70 in C1C3C2).
+    $raw = hex2bin($bad);
+    $raw[70] = $raw[70] ^ "\x01";
+    Xhsm\Sm2::decrypt($sk, bin2hex($raw));
+    fail('expected C3 auth error');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_AUTH) {
+        fail('C3 tamper code=' . $e->getCode());
+    }
+    ok('SM2 C3 → ERR_AUTH');
+}
+
+if (Xhsm\Sm3::hash('abc') !== '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0') {
+    fail('SM3 abc vector');
+}
+ok('SM3 abc');
+
+$key = '0123456789abcdeffedcba9876543210';
+$iv = Xhsm\Sm4::generateIv('CBC');
+$ct4 = Xhsm\Sm4::encrypt($key, $iv, 'payload', 'CBC');
+if (Xhsm\Sm4::decrypt($key, $iv, $ct4, 'CBC') !== 'payload') {
+    fail('SM4 CBC roundtrip');
+}
+ok('SM4 CBC');
+
+try {
+    Xhsm\Sm4::encrypt($key, '', 'x', 'ECB');
+    fail('ECB should require allowInsecureEcb');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_INVALID_PARAM) {
+        fail('ECB policy code=' . $e->getCode());
+    }
+    ok('SM4 ECB rejected by default');
+}
+
+echo "ALL PASSED\n";
