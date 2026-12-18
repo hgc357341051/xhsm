@@ -107,7 +107,7 @@ Lock vectors before claiming interop with any peer.
 No official Laravel / Symfony / Yii / Hyperf / **webman** / ThinkPHP / **FastAdmin** Composer SDK.
 
 - Copy `examples/*/` thin helpers; call `Xhsm\*` directly.  
-- **FastAdmin** (ThinkPHP-based): same as `examples/thinkphp/` — app config for hex keys; no Scenario/Wrapper.  
+- **FastAdmin** (ThinkPHP5-based): see **`examples/fastadmin/`** — `application/extra/xhsm.php` (or per-addon extra) with **named profiles** (`format` / `mode` / `key_env`). Modules select a profile by name. **Do not** revive Scenario / Signature::register.  
 - Long-lived workers (Hyperf, webman, Octane): no process-global crypto registry (0.2 already removed `Signature::register`); SM9 stays feature-off.
 
 ---
