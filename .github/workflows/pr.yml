@@ -1,0 +1,100 @@
+# PR / main gate: lean Linux matrix (PHP 8.1–8.4).
+# Full multi-OS release builds remain on tag-only build-rust.yml.
+
+name: PR CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: pr-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_TOOLCHAIN: stable
+
+jobs:
+  rust-core:
+    name: cargo test / fmt / clippy (xhsm-core)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: rustfmt, clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            target
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: pr-core-${{ hashFiles('Cargo.lock') }}
+          restore-keys: pr-core-
+      - name: fmt
+        run: cargo fmt --all -- --check
+      - name: clippy (core)
+        run: cargo clippy -p xhsm-core --all-targets -- -D warnings
+      - name: test (core)
+        run: cargo test -p xhsm-core
+
+  php-linux:
+    name: "Linux PHP ${{ matrix.php-version }}"
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: ['8.1', '8.2', '8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install LLVM / build tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            libclang-18-dev clang-18 build-essential pkg-config
+          echo "LIBCLANG_PATH=/usr/lib/llvm-18/lib" >> "$GITHUB_ENV"
+          echo "CC=/usr/lib/llvm-18/bin/clang" >> "$GITHUB_ENV"
+          echo "CXX=/usr/lib/llvm-18/bin/clang++" >> "$GITHUB_ENV"
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+          if [ ! -f /usr/lib/llvm-18/lib/libclang.so ]; then
+            sudo ln -sf /usr/lib/llvm-18/lib/libclang.so.18 /usr/lib/llvm-18/lib/libclang.so
+          fi
+
+      - name: Setup PHP ${{ matrix.php-version }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          tools: php-config
+          coverage: none
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            target
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: pr-php-${{ matrix.php-version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            pr-php-${{ matrix.php-version }}-
+
+      - name: Clean stale ext-php-rs bindgen
+        run: rm -rf target/*/build/ext-php-rs-*
+
+      - name: Build extension
+        env:
+          LIBCLANG_PATH: /usr/lib/llvm-18/lib
+        run: cargo build -p xhsm --release
+
+      - name: Smoke test
+        run: |
+          SO=target/release/libxhsm.so
+          test -f "$SO"
+          php -d "extension=$PWD/$SO" -r 'echo extension_loaded("xhsm") ? "loaded\n" : exit(1);'
+          php -d "extension=$PWD/$SO" tests/php/smoke.php

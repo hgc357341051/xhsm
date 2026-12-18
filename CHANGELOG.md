@@ -12,7 +12,9 @@
 - Zeroizing key newtypes; CBC decrypt error blurring; ECB opt-in
 - `Sm4::generateIv`; `Sm2::signWithId` / `verifyWithId`
 - Rust unit tests; `tests/vectors/` without private keys; `stubs/xhsm.php`
-- `docs/migration-0.2.md`
+- `docs/migration-0.2.md`, `docs/interop.md`, `docs/threat-model.md`
+- PR CI: Linux PHP **8.1–8.4** + `cargo test`/`fmt`/`clippy` (`.github/workflows/pr.yml`)
+- Thin `examples/{plain-php,laravel,symfony,yii,hyperf,webman,thinkphp}`
 
 ### Removed
 
@@ -21,9 +23,12 @@
 - Default `Xhsm\Sm9` (feature `sm9` remains off)
 - Committed `modules/*.so`
 - Private keys from JS verify vectors
+- Composer package tree `php/` (`xhsm/thinkphp` Wrappers/Facade) — replaced by `examples/thinkphp/`
+- Live `.trae/specs` (archived under `docs/archive/trae/`)
 
 ### Changed
 
 - Version single-sourced from Cargo (`xhsm_version()` → `0.2.0`)
 - SM2 engine path uses libsm ECC + corrected PKE (replaces panicking smcrypto decrypt)
-- PHP floor documented as **8.1**; target CI matrix 8.1–8.4 (workflow update follows)
+- PHP floor **8.1**; CI matrix 8.1–8.4 on PR
+- JS `xhsm-verify` README aligned to positional API; strict base64/hex codec

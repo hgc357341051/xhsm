@@ -54,6 +54,22 @@ check("base64ToHex('3q2+7w==') === 'deadbeef'", base64ToHex('3q2+7w=='), 'deadbe
 check("base64ToHex('fw==') === '7f' (单字节)", base64ToHex('fw=='), '7f')
 check("base64ToHex('YWJjZGU=') === '6162636465' (带 = padding 输入)", base64ToHex('YWJjZGU='), '6162636465')
 
+console.log('--- 严格模式：非法字符 / 奇数 hex 必须抛错 ---')
+let threw = false
+try {
+  base64ToHex('!!!!')
+} catch (e) {
+  threw = true
+}
+check('base64ToHex 拒绝非法字符', threw, true)
+threw = false
+try {
+  hexToBase64('abc')
+} catch (e) {
+  threw = true
+}
+check('hexToBase64 拒绝奇数长度', threw, true)
+
 // ---------- 3. 与 Node Buffer 对照 ----------
 console.log('--- 与 Node Buffer 对照：base64ToHex(b64) === Buffer.from(b64,"base64").toString("hex") （10 组随机） ---')
 for (let i = 0; i < 10; i++) {

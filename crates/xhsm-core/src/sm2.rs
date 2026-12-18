@@ -304,10 +304,7 @@ fn arrange_cipher(mode: Sm2CipherMode, c1: &[u8], c3: &[u8], c2: &[u8]) -> Resul
     }
 }
 
-fn split_cipher<'a>(
-    ciphertext: &'a [u8],
-    mode: Sm2CipherMode,
-) -> Result<(&'a [u8], &'a [u8], &'a [u8])> {
+fn split_cipher(ciphertext: &[u8], mode: Sm2CipherMode) -> Result<(&[u8], &[u8], &[u8])> {
     match mode {
         Sm2CipherMode::C1C3C2 => {
             if ciphertext.len() < MIN_CIPHER_LEN {

@@ -72,4 +72,13 @@ mod tests {
             hmac(b"key", b"other").unwrap()
         );
     }
+
+    /// Regression lock (HMAC-SM3). Not an external standard vector; locked for CI.
+    #[test]
+    fn hmac_sm3_known_answer() {
+        assert_eq!(
+            hmac_hex(b"key", b"The quick brown fox").unwrap(),
+            "8d54716c0553990422ad09e63a7237386696a8952f64e546a4dee3b89a931a35"
+        );
+    }
 }

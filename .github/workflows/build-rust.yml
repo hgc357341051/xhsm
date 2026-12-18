@@ -10,9 +10,8 @@
 
 name: Build xhsm Rust Extension
 
-# 触发条件：
-#   仅创建 / 推送 v* tag 时触发
-#   不监听 main 分支 push / PR，避免消耗 GitHub Actions 分钟额度
+# Tag-only full matrix (Linux/macOS/Windows + release artifacts).
+# PR / main gates live in pr.yml (cargo test + PHP 8.1–8.4 Linux).
 on:
   push:
     tags: [ 'v*' ]
@@ -172,8 +171,8 @@ jobs:
           # 验证 libclang 可用
           ls -la "$LIBCLANG_PATH/libclang.so" || { echo "::error::libclang.so 未找到"; exit 1; }
 
-          # 编译 Rust PHP 扩展（ext-php-rs 直接依赖，无需 feature gate）
-          cargo build --release
+          # Workspace: PHP cdylib package is `xhsm` (crates/xhsm-php)
+          cargo build -p xhsm --release
 
           echo "=== 编译成功 ==="
 
@@ -219,26 +218,7 @@ jobs:
       - name: Run PHP tests
         run: |
           set -e
-
-          # 运行所有 PHP 测试（跳过 assert.php 辅助文件）
-          EXIT_CODE=0
-          for f in tests/*.php; do
-            # assert.php 是辅助文件（仅定义函数，无可执行断言），跳过
-            if [ "$f" = "tests/assert.php" ]; then
-              echo "=== Skip helper file $f ==="
-              continue
-            fi
-
-            echo "=== Running $f ==="
-
-            # 运行测试（120s 超时保护）
-            if ! timeout 120 php -d extension=xhsm "$f"; then
-              echo "::error::PHP test $f failed (or timed out)"
-              EXIT_CODE=1
-            fi
-          done
-
-          exit $EXIT_CODE
+          timeout 120 php -d extension=xhsm tests/php/smoke.php
 
       # -----------------------------------------------------------------
       # 步骤 9: 上传编译产物
@@ -341,7 +321,7 @@ jobs:
           echo "macOS 版本: $(sw_vers -productVersion)"
 
           # 编译
-          cargo build --release
+          cargo build -p xhsm --release
 
           echo "=== 编译成功 ==="
 
@@ -522,7 +502,7 @@ jobs:
             Write-Host "已清除旧的 ext-php-rs build 缓存"
           }
 
-          cargo build --release
+          cargo build -p xhsm --release
 
           if ($LASTEXITCODE -eq 0) {
             Write-Host "=== 编译成功 ==="

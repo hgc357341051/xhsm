@@ -71,14 +71,20 @@ SM4-ECB requires `allowInsecureEcb=true`. Auth failures use `Exception::ERR_AUTH
 
 ## Frameworks
 
-No official Laravel / Symfony / Yii / Hyperf / **webman** / ThinkPHP Composer SDK. Call the extension directly; thin copy-paste helpers live under [`examples/`](examples/) (scaffolded).
+No official Laravel / Symfony / Yii / Hyperf / **webman** / ThinkPHP Composer SDK. Call the extension directly; thin helpers under [`examples/`](examples/). The old `php/` (`xhsm/thinkphp`) package is removed.
 
 xhsm is **not** a drop-in for `openssl` / `sodium` for Chinese algorithms.
+
+## CI
+
+- **PR / main:** [`.github/workflows/pr.yml`](.github/workflows/pr.yml) — `cargo test`/`fmt`/`clippy` + Linux PHP **8.1–8.4** smoke
+- **Tags `v*`:** full multi-OS release build ([`build-rust.yml`](.github/workflows/build-rust.yml))
 
 ## Docs
 
 - [Migration 0.2](docs/migration-0.2.md)
-- Interop / wire notes (Phase 5): planned `docs/interop.md`
+- [Interop](docs/interop.md)
+- [Threat model](docs/threat-model.md)
 
 ## License
 

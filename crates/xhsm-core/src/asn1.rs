@@ -138,7 +138,7 @@ mod tests {
     fn rejects_oversized_integer() {
         // INTEGER with 33 significant bytes (>32) must fail (prevents usize underflow).
         let mut der = vec![0x30, 0x00, 0x02, 0x21];
-        der.extend(std::iter::repeat(0xff).take(33));
+        der.extend(std::iter::repeat_n(0xff, 33));
         der.extend_from_slice(&[0x02, 0x01, 0x01]);
         der[1] = (der.len() - 2) as u8;
         assert!(der_to_raw(&der).is_err());

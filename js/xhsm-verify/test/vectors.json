@@ -1,4 +1,5 @@
 {
+    "_comment": "No private keys. Format fields are independent samples, not four encodings of one signature.",
     "public_key": "04ee98b8e8e56f22a6561e052d6de0f006adb6a11ca7af999ca406c06346c5e5e8fa18cdc3c5377062a79c57b65e451275c25ac83e0756db120b9eaaef7c38ac57",
     "data": "xhsm-verify-test-payload",
     "der_hex": "3046022100af7db4ae0e2d28e4166907b86a4f0d1a4cb0f390b0325012be8ad965f2b02ae9022100f24f1936a6850c940340daed1a7a9d5b198f36c11e56e0896e4d4e09fd37861f",

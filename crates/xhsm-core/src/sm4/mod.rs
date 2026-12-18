@@ -227,4 +227,44 @@ mod tests {
             crate::error::ErrorKind::Auth
         );
     }
+
+    #[test]
+    fn gcm_known_answer_zero_iv() {
+        let key = Sm4Key::from_hex("0123456789abcdeffedcba9876543210").unwrap();
+        let iv = [0u8; 12];
+        let opts = Sm4Options {
+            mode: Sm4Mode::Gcm,
+            allow_insecure_ecb: false,
+        };
+        let ct = encrypt(&key, &iv, b"gcm-pt", opts, b"aad").unwrap();
+        assert_eq!(
+            hex::encode(&ct),
+            "d47001293ee1ad2a7dd62ee2af945c80782971f96f3e"
+        );
+        assert_eq!(decrypt(&key, &iv, &ct, opts, b"aad").unwrap(), b"gcm-pt");
+    }
+
+    #[test]
+    fn ctr_roundtrip() {
+        let key = Sm4Key::from_hex("0123456789abcdeffedcba9876543210").unwrap();
+        let iv = [1u8; 16];
+        let opts = Sm4Options {
+            mode: Sm4Mode::Ctr,
+            allow_insecure_ecb: false,
+        };
+        let ct = encrypt(&key, &iv, b"\x00ctr-bin", opts, &[]).unwrap();
+        assert_eq!(decrypt(&key, &iv, &ct, opts, &[]).unwrap(), b"\x00ctr-bin");
+    }
+
+    #[test]
+    fn empty_plaintext_cbc() {
+        let key = Sm4Key::from_hex("0123456789abcdeffedcba9876543210").unwrap();
+        let iv = [2u8; 16];
+        let opts = Sm4Options {
+            mode: Sm4Mode::Cbc,
+            allow_insecure_ecb: false,
+        };
+        let ct = encrypt(&key, &iv, b"", opts, &[]).unwrap();
+        assert_eq!(decrypt(&key, &iv, &ct, opts, &[]).unwrap(), b"");
+    }
 }

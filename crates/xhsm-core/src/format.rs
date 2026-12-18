@@ -74,6 +74,7 @@ pub enum Sm2CipherMode {
 }
 
 impl Sm2CipherMode {
+    /// Case-insensitive parse (`cBc` / `CBC` both accepted). Documented policy.
     pub fn parse(s: &str) -> Result<Self> {
         match s.to_ascii_uppercase().as_str() {
             "C1C3C2" => Ok(Self::C1C3C2),
@@ -93,6 +94,7 @@ pub enum Sm4Mode {
 }
 
 impl Sm4Mode {
+    /// Case-insensitive parse (ASCII). Prefer uppercase literals in docs.
     pub fn parse(s: &str) -> Result<Self> {
         match s.to_ascii_uppercase().as_str() {
             "ECB" => Ok(Self::Ecb),

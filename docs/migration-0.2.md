@@ -88,3 +88,5 @@ Floor **8.1**; CI target **8.1–8.4** (matrix lands with Phase 5 workflow work)
 ## Frameworks
 
 No official Laravel/Symfony/Yii/Hyperf/webman Composer packages. Use static `Xhsm\*` calls or copy thin helpers from `examples/` (including **webman**).
+
+The Composer package `xhsm/thinkphp` under `php/` is **removed** in 0.2 — use `examples/thinkphp/` instead.

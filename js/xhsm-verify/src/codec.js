@@ -1,5 +1,5 @@
 /**
- * base64 字符串转 hex 字符串（纯 JS，跨小程序平台通用，含防溢出）
+ * Strict base64 → hex (pure JS). Illegal characters throw (B-36).
  * @param {string} base64
  * @returns {string} hex
  */
@@ -9,8 +9,7 @@ function base64ToHex(base64) {
   for (let i = 0; i < 128; i++) lookup[i] = -1
   for (let i = 0; i < chars.length; i++) lookup[chars.charCodeAt(i)] = i
 
-  // 去 padding
-  base64 = base64.replace(/=+$/, '')
+  base64 = String(base64).replace(/\s+/g, '').replace(/=+$/, '')
 
   let buffer = 0
   let bits = 0
@@ -19,13 +18,14 @@ function base64ToHex(base64) {
   for (let i = 0; i < base64.length; i++) {
     const code = base64.charCodeAt(i)
     const val = code < 128 ? lookup[code] : -1
-    if (val < 0) continue // 跳过非法字符
+    if (val < 0) {
+      throw new Error('invalid base64 encoding')
+    }
     buffer = (buffer << 6) | val
     bits += 6
     if (bits >= 8) {
       bits -= 8
       bytes.push((buffer >> bits) & 0xff)
-      // 关键：清除已输出位防长串溢出
       buffer &= (1 << bits) - 1
     }
   }
@@ -38,15 +38,19 @@ function base64ToHex(base64) {
 }
 
 /**
- * hex 字符串转 base64（纯 JS）
+ * Strict hex → base64. Odd-length hex throws.
  * @param {string} hex
  * @returns {string} base64
  */
 function hexToBase64(hex) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-
-  // 兼容奇数长度（前置补 0）
-  if (hex.length % 2 !== 0) hex = '0' + hex
+  hex = String(hex).replace(/\s+/g, '')
+  if (hex.length % 2 !== 0) {
+    throw new Error('invalid hex encoding')
+  }
+  if (hex.length > 0 && !/^[0-9a-fA-F]+$/.test(hex)) {
+    throw new Error('invalid hex encoding')
+  }
 
   const bytes = []
   for (let i = 0; i < hex.length; i += 2) {
@@ -60,13 +64,13 @@ function hexToBase64(hex) {
     const b2 = bytes[i + 2]
 
     out += chars[(b0 >> 2) & 0x3f]
-    out += chars[((b0 << 4) & 0x30) | ((b1 !== undefined ? b1 : 0) >> 4 & 0x0f)]
+    out += chars[((b0 << 4) & 0x30) | (((b1 !== undefined ? b1 : 0) >> 4) & 0x0f)]
 
     if (b1 === undefined) {
       out += '=='
       break
     }
-    out += chars[((b1 << 2) & 0x3c) | ((b2 !== undefined ? b2 : 0) >> 6 & 0x03)]
+    out += chars[((b1 << 2) & 0x3c) | (((b2 !== undefined ? b2 : 0) >> 6) & 0x03)]
 
     if (b2 === undefined) {
       out += '='
