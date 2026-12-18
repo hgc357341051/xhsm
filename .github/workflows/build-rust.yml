@@ -39,7 +39,8 @@ jobs:
     strategy:
       fail-fast: false  # 某个版本失败不影响其他版本继续编译
       matrix:
-        php-version: ['8.1', '8.2', '8.3', '8.4', '8.5']
+        # Align with documented support floor/ceiling (PHP 8.1–8.4).
+        php-version: ['8.1', '8.2', '8.3', '8.4']
         ubuntu: ['24.04']
 
     steps:
@@ -236,12 +237,14 @@ jobs:
   # ext-php-rs 在 macOS 上编译为 .dylib 扩展
   # =====================================================================
   build-macos:
-    name: "macOS Rust (PHP ${{ matrix.php-version }}, macos-14)"
-    runs-on: macos-14
+    # macos-14 label currently rejects some runners with
+    # "configuration 'macos-14-arm64-us-default' is not supported".
+    name: "macOS Rust (PHP ${{ matrix.php-version }}, macos-latest)"
+    runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
-        php-version: ['8.1', '8.2', '8.3', '8.4', '8.5']
+        php-version: ['8.1', '8.2', '8.3', '8.4']
 
     steps:
       # -----------------------------------------------------------------
@@ -375,7 +378,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php-version: ['8.1', '8.2', '8.3', '8.4', '8.5']
+        php-version: ['8.1', '8.2', '8.3', '8.4']
         # NTS 和 TS 分别编译（值必须为 setup-php 的 phpts 可识别值：nts / ts）
         ts: ['nts', 'ts']
 
@@ -633,7 +636,9 @@ jobs:
       - name: Run Clippy
         run: |
           echo "=== 运行 Clippy 静态分析 ==="
-          cargo clippy --all-targets -- -D warnings
+          # Workspace: lint pure core without requiring the PHP cdylib path.
+          cargo clippy -p xhsm-core --all-targets -- -D warnings
+          cargo clippy -p xhsm --all-targets -- -D warnings
 
       # -----------------------------------------------------------------
       # 步骤 7: 运行测试
@@ -642,7 +647,7 @@ jobs:
       - name: Run tests
         run: |
           echo "=== 运行测试 ==="
-          cargo test --lib
+          cargo test -p xhsm-core
 
   # =====================================================================
   # Job 5: 发布 GitHub Release
@@ -717,9 +722,9 @@ jobs:
 
             | 平台 | 文件格式 | PHP 版本 |
             |------|----------|----------|
-            | Linux (Ubuntu 24.04, x64) | `.so` | 8.1, 8.2, 8.3, 8.4, 8.5 |
-            | macOS 14 (Apple Silicon) | `.dylib` | 8.1, 8.2, 8.3, 8.4, 8.5 |
-            | Windows (x64) | `.dll` | 8.1, 8.2, 8.3, 8.4, 8.5 (NTS/ZTS) |
+            | Linux (Ubuntu 24.04, x64) | `.so` | 8.1, 8.2, 8.3, 8.4 |
+            | macOS (macos-latest) | `.dylib` | 8.1, 8.2, 8.3, 8.4 |
+            | Windows (x64) | `.dll` | 8.1, 8.2, 8.3, 8.4 (NTS/ZTS) |
 
             ### 文件命名规则
 
