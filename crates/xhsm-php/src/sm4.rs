@@ -1,0 +1,79 @@
+use ext_php_rs::exception::PhpException;
+use ext_php_rs::prelude::*;
+use xhsm_core::codec;
+use xhsm_core::format::Sm4Mode;
+use xhsm_core::keys::Sm4Key;
+use xhsm_core::sm4::{self, Sm4Options};
+
+use crate::exception::map_err;
+
+#[php_class]
+#[php(name = "Xhsm\\Sm4")]
+#[derive(Default)]
+pub struct Sm4;
+
+#[php_impl]
+impl Sm4 {
+    /// Encrypt binary `$data`. Key/IV are hex. Returns hex ciphertext.
+    ///
+    /// ECB requires `$allowInsecureEcb = true`.
+    #[php(optional = mode)]
+    pub fn encrypt(
+        key: String,
+        iv: String,
+        data: String,
+        mode: Option<String>,
+        aad: Option<String>,
+        allow_insecure_ecb: Option<bool>,
+    ) -> Result<String, PhpException> {
+        let key = Sm4Key::from_hex(&key).map_err(map_err)?;
+        let iv_bytes = if iv.is_empty() {
+            Vec::new()
+        } else {
+            codec::hex_decode(&iv).map_err(map_err)?
+        };
+        let mode = Sm4Mode::parse(mode.as_deref().unwrap_or("CBC")).map_err(map_err)?;
+        let opts = Sm4Options {
+            mode,
+            allow_insecure_ecb: allow_insecure_ecb.unwrap_or(false),
+        };
+        let aad_bytes = aad.unwrap_or_default();
+        let ct = sm4::encrypt(&key, &iv_bytes, data.as_bytes(), opts, aad_bytes.as_bytes())
+            .map_err(map_err)?;
+        Ok(codec::hex_encode(&ct))
+    }
+
+    /// Decrypt hex ciphertext → **binary** plaintext.
+    #[php(optional = mode)]
+    pub fn decrypt(
+        key: String,
+        iv: String,
+        data: String,
+        mode: Option<String>,
+        aad: Option<String>,
+        allow_insecure_ecb: Option<bool>,
+    ) -> Result<String, PhpException> {
+        let key = Sm4Key::from_hex(&key).map_err(map_err)?;
+        let iv_bytes = if iv.is_empty() {
+            Vec::new()
+        } else {
+            codec::hex_decode(&iv).map_err(map_err)?
+        };
+        let ct = codec::hex_decode(&data).map_err(map_err)?;
+        let mode = Sm4Mode::parse(mode.as_deref().unwrap_or("CBC")).map_err(map_err)?;
+        let opts = Sm4Options {
+            mode,
+            allow_insecure_ecb: allow_insecure_ecb.unwrap_or(false),
+        };
+        let aad_bytes = aad.unwrap_or_default();
+        let pt = sm4::decrypt(&key, &iv_bytes, &ct, opts, aad_bytes.as_bytes()).map_err(map_err)?;
+        Ok(unsafe { String::from_utf8_unchecked(pt) })
+    }
+
+    /// Generate a random IV/nonce as hex for the given mode.
+    #[php(name = "generateIv")]
+    pub fn generate_iv(mode: String) -> Result<String, PhpException> {
+        let mode = Sm4Mode::parse(&mode).map_err(map_err)?;
+        sm4::generate_iv_hex(mode).map_err(map_err)
+    }
+}

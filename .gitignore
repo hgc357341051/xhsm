@@ -1,5 +1,25 @@
-# Rust 构建产物
+# Rust build
 /target/
-
-# cargo-php 等工具产生的临时文件
 *.rs.bk
+
+# Compiled PHP extension artifacts (never commit)
+*.so
+*.dll
+*.dylib
+modules/
+
+# PHP / JS deps
+/vendor/
+**/vendor/
+**/node_modules/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Coverage / temp
+coverage/
+*.lcov
+/tmp/

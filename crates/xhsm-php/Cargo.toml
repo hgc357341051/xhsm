@@ -1,0 +1,21 @@
+[package]
+# Package name is the PHP extension module name (`extension_loaded('xhsm')`).
+name = "xhsm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "PHP extension bindings for xhsm-core (cdylib)"
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+default = []
+sm9 = ["xhsm-core/sm9"]
+sm4-gcm = ["xhsm-core/sm4-gcm"]
+ecb = ["xhsm-core/ecb"]
+
+[dependencies]
+xhsm-core = { workspace = true }
+ext-php-rs = { workspace = true }

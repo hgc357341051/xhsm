@@ -1,0 +1,38 @@
+[package]
+name = "xhsm-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure-Rust SM2/SM3/SM4 primitives for xhsm (no PHP bindings)"
+repository.workspace = true
+
+[features]
+default = []
+# SM9 stays off until an in-memory key path exists (no tempfile, no panic-as-API).
+sm9 = []
+# Opt-in SM4-GCM (hand-rolled CTR+GHASH; gated until standard vectors lock).
+sm4-gcm = []
+# Allow SM4-ECB without an explicit insecure flag (not recommended).
+ecb = []
+
+[dependencies]
+hex = { workspace = true }
+base64 = { workspace = true }
+zeroize = { workspace = true }
+subtle = { workspace = true }
+libsm = { workspace = true }
+num-bigint = { workspace = true }
+num-traits = { workspace = true }
+yasna = { workspace = true }
+sm3 = { workspace = true }
+hmac = { workspace = true }
+sm4 = { workspace = true }
+cipher = { workspace = true }
+cbc = { workspace = true }
+ecb = { workspace = true }
+ctr = { workspace = true }
+ghash = { workspace = true }
+getrandom = { workspace = true }
+
+[dev-dependencies]
+hex = { workspace = true }

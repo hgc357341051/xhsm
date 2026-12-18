@@ -1,0 +1,75 @@
+//! SM3 hash and HMAC-SM3 (RustCrypto).
+
+use hmac::{Hmac, Mac};
+use sm3::{Digest, Sm3 as Sm3Digest};
+
+use crate::codec;
+use crate::error::{Error, Result};
+
+type HmacSm3 = Hmac<Sm3Digest>;
+
+/// SM3 digest → 32 raw bytes.
+pub fn hash(data: &[u8]) -> [u8; 32] {
+    let mut hasher = Sm3Digest::new();
+    hasher.update(data);
+    let result = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&result);
+    out
+}
+
+/// SM3 digest as lowercase hex (64 chars).
+pub fn hash_hex(data: &[u8]) -> String {
+    codec::hex_encode(&hash(data))
+}
+
+/// HMAC-SM3 → 32 raw bytes.
+pub fn hmac(key: &[u8], data: &[u8]) -> Result<[u8; 32]> {
+    let mut mac = HmacSm3::new_from_slice(key)
+        .map_err(|_| Error::invalid_key("HMAC-SM3 key initialization failed"))?;
+    mac.update(data);
+    let result = mac.finalize().into_bytes();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&result);
+    Ok(out)
+}
+
+/// HMAC-SM3 as lowercase hex.
+pub fn hmac_hex(key: &[u8], data: &[u8]) -> Result<String> {
+    Ok(codec::hex_encode(&hmac(key, data)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // GM/T 0004 / common empty-string SM3 vector.
+    #[test]
+    fn sm3_empty() {
+        let h = hash_hex(b"");
+        assert_eq!(
+            h,
+            "1ab21d8355cfa17f8e61194831e81a8f22bec8c728fefb747ed035eb5082aa2b"
+        );
+    }
+
+    #[test]
+    fn sm3_abc() {
+        let h = hash_hex(b"abc");
+        assert_eq!(
+            h,
+            "66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0"
+        );
+    }
+
+    #[test]
+    fn hmac_sm3_deterministic() {
+        let a = hmac(b"key", b"data").unwrap();
+        let b = hmac(b"key", b"data").unwrap();
+        assert_eq!(a, b);
+        assert_ne!(
+            hmac(b"key", b"data").unwrap(),
+            hmac(b"key", b"other").unwrap()
+        );
+    }
+}
