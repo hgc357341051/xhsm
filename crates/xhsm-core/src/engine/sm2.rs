@@ -102,11 +102,8 @@ pub trait Sm2Engine {
         items: &[(&[u8], &[u8])],
         opts: Sm2SignOpts<'_>,
     ) -> Result<Vec<bool>> {
-        if items.len() > sm2::MAX_BATCH {
-            return Err(crate::Error::invalid_param(
-                "SM2 batch exceeds MAX_BATCH (10000 items)",
-            ));
-        }
+        sm2::check_batch_len(items.len())?;
+        sm2::check_batch_message_bytes(items.iter().map(|(m, _)| *m))?;
         let mut out = Vec::with_capacity(items.len());
         for (data, signature) in items {
             out.push(self.verify_with_opts(pk, data, signature, opts)?);
@@ -121,11 +118,8 @@ pub trait Sm2Engine {
         messages: &[&[u8]],
         opts: Sm2SignOpts<'_>,
     ) -> Result<Vec<Vec<u8>>> {
-        if messages.len() > sm2::MAX_BATCH {
-            return Err(crate::Error::invalid_param(
-                "SM2 batch exceeds MAX_BATCH (10000 items)",
-            ));
-        }
+        sm2::check_batch_len(messages.len())?;
+        sm2::check_batch_message_bytes(messages.iter().copied())?;
         let mut out = Vec::with_capacity(messages.len());
         for data in messages {
             out.push(self.sign_with_opts(sk, data, opts)?);

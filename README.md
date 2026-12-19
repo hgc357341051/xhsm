@@ -2,7 +2,7 @@
 
 PHP 扩展（Rust 实现）：**SM2 / SM3 / SM4**，运行时不链接系统 OpenSSL。可选 **SM9**（Cargo feature `sm9`，默认关）。前端验签见 `js/xhsm-verify`。
 
-当前版本：**1.9.0**。设计说明与威胁模型见 [`docs/`](docs/)。IDE 补全：[`stubs/xhsm.php`](stubs/xhsm.php)。
+当前版本：**1.9.1**。设计说明与威胁模型见 [`docs/`](docs/)。IDE 补全：[`stubs/xhsm.php`](stubs/xhsm.php)。
 
 ---
 
@@ -23,7 +23,7 @@ cargo build -p xhsm --release
 
 ```bash
 php -d extension=./target/release/libxhsm.so -r 'echo xhsm_version();'
-# 1.9.0
+# 1.9.1
 ```
 
 可选 SM9：
@@ -50,12 +50,25 @@ Cargo features：`engine-libsm`（默认开）、`engine-rustcrypto`（默认关
 | --- | --- | --- |
 | `xhsm.allow_hex_keys` | `0` | `0` 时拒绝 `import/export(Encoding::HEX)`。生产保持 `0`。 |
 | `xhsm.scrub_zend_strings` | `0` | 实验性：拷贝密钥后尝试擦 Zend 字符串；COW 下常无效。 |
+| `xhsm.max_batch` | `10000` | `signMany`/`verifyMany` 条数上限（SYSTEM）。可在 php-fpm pool 用 `php_admin_value` **调低**；不能超过编译期 10000。 |
 
 ```ini
 ; php.ini（SYSTEM）
 extension=xhsm
 xhsm.allow_hex_keys = 0
 ; xhsm.scrub_zend_strings = 1
+; xhsm.max_batch = 1024
+```
+
+php-fpm pool（以 `www` 运行时示例）：
+
+```ini
+; /etc/php/*/fpm/pool.d/www.conf
+user = www
+group = www
+php_admin_value[xhsm.allow_hex_keys] = 0
+php_admin_value[xhsm.max_batch] = 1024
+; php_admin_value[xhsm.scrub_zend_strings] = 1
 ```
 
 ---
@@ -76,7 +89,7 @@ $ok  = $pk->verify($body, $sig);       // 坏 wire → false（不抛）
 $sig = $sk->sign($body, ['sig' => Xhsm\Sig::DER, 'wire' => Xhsm\Wire::BASE64]);
 ```
 
-批量：`$sk->signMany($msgs)` / `$pk->verifyMany($msgs, $sigs)`（最多 10_000）。
+批量：`$sk->signMany($msgs)` / `$pk->verifyMany($msgs, $sigs)`（条数 ≤ `xhsm.max_batch`，默认 10_000；总消息字节 ≤ 16 MiB）。
 
 ### 3.2 SM2 加解密（密文默认 Wire::BINARY）
 
@@ -151,17 +164,22 @@ const ok = verifySignature(msg, sig, publicKeyHex, {
 | --- | --- |
 | 生成 | SM2：`Sm2::generateKeyPair()`；SM4：`Sm4Key::generate()` |
 | 持久化 | `export(Encoding::BINARY)` 写文件，或 `export(Encoding::BASE64)` 进 env |
-| 加载 | `import(Encoding::BINARY, file_get_contents(...))` 或 `import(Encoding::BASE64, getenv(...))` |
+| 加载 | `import(Encoding::BINARY, file_get_contents(...))` 或 `import(Encoding::BASE64, getenv(...))`（走 PHP 流 → 尊重 `open_basedir`；勿在 Rust 侧直读路径） |
+| 请求结束 | `$sk->wipe()` / `$key->wipe()` 尽早擦除（FPM worker 复用前）；再 `unset` |
 | HEX 遗留 | 临时 `xhsm.allow_hex_keys=1`，`import(HEX,…)->export(BINARY|BASE64)`，再关掉 HEX |
-| 禁止 | 不要 `serialize` 句柄；不要把密钥 hex 当缓存键；`__toString` / `__debugInfo` 已脱敏 |
+| 禁止 | 不要 `serialize` 句柄；不要把密钥放 session/APCu；不要把密钥 hex 当缓存键；`__toString` / `__debugInfo` 已脱敏 |
 
 ```php
 // 生产：BASE64 env
 $sk = Xhsm\Sm2PrivateKey::import(Xhsm\Encoding::BASE64, getenv('XHSM_SK'));
 $key = Xhsm\Sm4Key::import(Xhsm\Encoding::BASE64, getenv('XHSM_SM4'));
 
-// 或文件 BINARY
+// 或文件 BINARY（open_basedir 内）
 $sk = Xhsm\Sm2PrivateKey::import(Xhsm\Encoding::BINARY, file_get_contents('/run/secrets/xhsm_sk'));
+
+// 请求末尾（www / php-fpm）
+$sk->wipe();
+$key->wipe();
 ```
 
 `Encoding`：`HEX`（需 ini）| `BINARY` | `BASE64`（标准 Base64 编码的原始密钥字节）。
@@ -238,16 +256,19 @@ $bin = Xhsm\Sm2PrivateKey::import('HEX', $legacyHex)->export('BINARY');
 - [ ] 验签 / HMAC 用库 API（`verify` / `hmacVerify`），勿字符串 `==`
 - [ ] 捕获解密异常时只处理 `ERR_AUTH`，勿根据消息区分 padding / wire
 - [ ] 空 `userId` 会被拒绝；省略则用国密默认 ID
-- [ ] 注意上限：SM4 一次性 16 MiB、流 256 MiB；SM2/SM9 明文 1 MiB；SM3 输入 256 MiB；batch 10_000
+- [ ] 注意上限：SM4 一次性 16 MiB、流 256 MiB；SM2/SM9 明文 1 MiB；SM3 输入 256 MiB；batch ≤ `xhsm.max_batch`（默认 10_000）且总消息 ≤ 16 MiB
+- [ ] php-fpm：`user=www`；密钥文件仅 www 可读；`php_admin_value[xhsm.allow_hex_keys]=0`；按需降低 `xhsm.max_batch`
+- [ ] 请求结束对密钥句柄调用 `wipe()`；勿把句柄放 session / 静态全局跨请求复用
+- [ ] 密钥文件用 `file_get_contents`（尊重 `open_basedir`）；扩展不提供绕过 basedir 的路径 API
 - [ ] 不要恢复 Scenario / 伪反调试；保持 thin API
 
 威胁模型：[`docs/threat-model.md`](docs/threat-model.md)。
 
 ---
 
-## 10. 公共 API（1.9）
+## 10. 公共 API（1.9.1）
 
-`Xhsm\Sm2`、`Sm2KeyPair`、`Sm2PrivateKey`（`sign` / `signMany`）、`Sm2PublicKey`（`verify` / `verifyMany`）、`Sm4Key`（`generate` / `seal` / `unseal` / `ctrStream` / `gcmEncryptStream`）、`Sm3`（含 `hashBinary` / `hmacBinary`）、`Sm3Hasher`、`Sm4`（`generateIv` / `nonce`）、`Sm4Ctr`、`Sm4Gcm`、`Sig`、`Wire`、`Encoding`（含 `BASE64`）、`Profile`、`Codec`（含 `encodeWire` / `packIvCt`）、`Exception`、`xhsm_version()`。
+`Xhsm\Sm2`、`Sm2KeyPair`、`Sm2PrivateKey`（`sign` / `signMany` / `wipe`）、`Sm2PublicKey`（`verify` / `verifyMany` / `wipe`）、`Sm4Key`（`generate` / `seal` / `unseal` / `wipe` / `ctrStream` / `gcmEncryptStream`）、`Sm3`（含 `hashBinary` / `hmacBinary`）、`Sm3Hasher`、`Sm4`（`generateIv` / `nonce`）、`Sm4Ctr`、`Sm4Gcm`、`Sig`、`Wire`、`Encoding`（含 `BASE64`）、`Profile`、`Codec`（含 `encodeWire` / `packIvCt`）、`Exception`、`xhsm_version()`。
 
 **Feature `sm9`：** `Sm9` 与各类 master/user 密钥句柄。
 

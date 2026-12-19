@@ -1,5 +1,24 @@
 # 更新日志
 
+## 1.9.1 — www / php-fpm 生产加固（batch DoS、wipe、max_batch）
+
+基于 1.9.0。模拟 **www** 用户多 worker（php-fpm）生产路径；破坏面小（batch 超限拒绝更严）。
+
+### 修复
+
+- **PHP `verifyMany` 绕过 `MAX_BATCH`：** 先前逐项 `verify_with_opts`，未走 Engine batch 门；现于解码前强制 `xhsm.max_batch` / `MAX_BATCH`
+- **`MAX_BATCH_BYTES` = 16 MiB：** `sign_many` / `verify_many` 总消息字节上限（防 `10000 × 1 MiB` 撑爆 FPM worker）
+
+### 新增
+
+- `Sm2PrivateKey` / `Sm2PublicKey` / `Sm4Key::wipe()`：请求内尽早 zeroize；之后 crypto/export → `ERR_INVALID_PARAM`
+- INI **`xhsm.max_batch`**（默认 `10000`，SYSTEM）：pool 可用 `php_admin_value` 调低
+- README：FPM `www` pool 示例、`open_basedir` 文件引导说明、wipe 生命周期
+
+### 文档 / 测试
+
+- threat-model / interop / migration / stubs / JS **1.9.1**；core 单测覆盖 verifyMany 超条数与超字节；PHP smoke：batch 超限 + wipe
+
 ## 1.9.0 — 生产使用（密钥 BASE64、密文 BINARY 默认、seal、硬删 HEX 壳）
 
 基于 1.8.0 的生产使用模拟。Binary 优先；不恢复 Scenario；无伪反调试。

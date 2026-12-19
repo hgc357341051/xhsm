@@ -1,4 +1,4 @@
-# Migrating 1.0 / 1.1 → … / 1.8.x / 1.9.0
+# Migrating 1.0 / 1.1 → … / 1.8.x / 1.9.x
 
 Defaults: signatures DER×HEX / LowS；**ciphertext Wire BINARY**（≥1.9）/ GCM. Additive except noted breaks.
 **1.4.0** breaks Rust combinatorial SM2 free fns (`sign_with_id_and_policy`, …); PHP options arrays unchanged.
@@ -7,6 +7,8 @@ Defaults: signatures DER×HEX / LowS；**ciphertext Wire BINARY**（≥1.9）/ G
 **1.7.0** soft-breaks PHP crypto options (unknown keys reject); Rust can compile out libsm via `--no-default-features --features engine-rustcrypto`.
 **1.8.0** breaks PHP: `allow_hex_keys` default `0`; SM4 IV is raw binary (not hex).
 **1.9.0** breaks PHP: ciphertext default BINARY; hard-remove `fromHex`/`toHex`/HEX CTR/`Sm3Hasher::__construct`; verify bad wire → `false`; `Encoding::BASE64`.
+
+**1.9.1** softens DoS gates (may reject previously-accepted huge batches): `MAX_BATCH_BYTES` 16 MiB; PHP `verifyMany` now enforces batch caps; optional `xhsm.max_batch`; additive `wipe()`.
 
 | Topic | Change |
 |-------|--------|
@@ -26,7 +28,7 @@ Defaults: signatures DER×HEX / LowS；**ciphertext Wire BINARY**（≥1.9）/ G
 | JS | `{ sig, wire }` only (defaults DER×HEX); **LowS**；坏 wire → `false`（≥1.9）；peer `sm-crypto` ^0.5 |
 | Examples | `_shared` 直接 `Encoding::BASE64` |
 | Backends | `engine-libsm` default on；`engine-rustcrypto` default off |
-| Version | `xhsm_version()` → **1.9.0** |
+| Version | `xhsm_version()` → **1.9.1** |
 | SM9 | Still **off** unless `--features sm9`. In-memory；`Encoding::BASE64`；密文默认 BINARY |
 | 1.3.3–1.8 | 见历史条目；GCM encrypt stream；batch；caps；HEX deny；binary IV |
 | 1.9.0 ergonomics | `Sm4Key::generate` / `seal`/`unseal`；`Codec::encodeWire`/`packIvCt`；硬删 HEX 壳 |

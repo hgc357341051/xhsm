@@ -72,8 +72,28 @@ function createVerify(sm2) {
     return cryptoOk
   }
 
-  /** Soft cap matching xhsm-core `MAX_BATCH` (DoS hygiene). */
+  /** Soft caps matching xhsm-core `MAX_BATCH` / `MAX_BATCH_BYTES` (DoS hygiene). */
   const MAX_BATCH = 10000
+  const MAX_BATCH_BYTES = 16 * 1024 * 1024
+
+  function messageByteLength(msg) {
+    if (msg == null) return 0
+    if (typeof msg === 'string') {
+      if (typeof Buffer !== 'undefined' && typeof Buffer.byteLength === 'function') {
+        return Buffer.byteLength(msg)
+      }
+      if (typeof TextEncoder !== 'undefined') {
+        return new TextEncoder().encode(msg).byteLength
+      }
+      return msg.length
+    }
+    if (typeof ArrayBuffer !== 'undefined' && msg instanceof ArrayBuffer) return msg.byteLength
+    if (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView && ArrayBuffer.isView(msg)) {
+      return msg.byteLength
+    }
+    if (Array.isArray(msg) || (msg && typeof msg.length === 'number')) return msg.length
+    return 0
+  }
 
   /**
    * Batch verify: same public key / options for every item.
@@ -89,12 +109,17 @@ function createVerify(sm2) {
     if (items.length > MAX_BATCH) {
       throw new Error('verifyMany exceeds MAX_BATCH (10000 items)')
     }
-    return items.map((it) => {
+    let total = 0
+    for (const it of items) {
       if (!it || typeof it !== 'object') {
         throw new Error('verifyMany item must be {msg, sig}')
       }
-      return verifySignature(it.msg, it.sig, publicKey, options)
-    })
+      total += messageByteLength(it.msg)
+      if (total > MAX_BATCH_BYTES) {
+        throw new Error('verifyMany exceeds MAX_BATCH_BYTES (16 MiB total)')
+      }
+    }
+    return items.map((it) => verifySignature(it.msg, it.sig, publicKey, options))
   }
 
   return Object.assign(verifySignature, { verifyMany })

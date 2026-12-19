@@ -1,6 +1,6 @@
-# Interop notes (xhsm 1.9.0)
+# Interop notes (xhsm 1.9.1)
 
-Workspace **1.9.0**: `Format` removed; `sig`+`wire` only; SM4 AAD capped at **16 MiB** (streams **256 MiB**); SM3 input ≤ **256 MiB**; SM2 messages ≤ **1 MiB**; `Sm2Engine` opts-first; PHP options reject legacy `fmt`/`format` **and unknown keys**; SM2 batch ≤ **10_000**; HEX keys denied by default; SM4 IV raw binary; **ciphertext default Wire BINARY**; `Encoding::BASE64`; `Sm4Key::generate`/`seal`; verify bad wire → `false`; optional RC-only build without libsm.
+Workspace **1.9.1**: `Format` removed; `sig`+`wire` only; SM4 AAD capped at **16 MiB** (streams **256 MiB**); SM3 input ≤ **256 MiB**; SM2 messages ≤ **1 MiB**; `Sm2Engine` opts-first; PHP options reject legacy `fmt`/`format` **and unknown keys**; SM2 batch ≤ **10_000** items **and** ≤ **16 MiB** total message bytes (`MAX_BATCH_BYTES`); PHP `xhsm.max_batch` may lower the item ceiling; HEX keys denied by default; SM4 IV raw binary; **ciphertext default Wire BINARY**; `Encoding::BASE64`; `Sm4Key::generate`/`seal`/`wipe`; verify bad wire → `false`; optional RC-only build without libsm.
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  

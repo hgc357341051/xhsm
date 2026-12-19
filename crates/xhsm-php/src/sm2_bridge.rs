@@ -10,6 +10,7 @@ use xhsm_core::sm2;
 
 use crate::bytes::PhpBytes;
 use crate::exception::{guard, map_decrypt_err, map_err};
+use crate::ini;
 use crate::options::{
     parse_sm2_cipher_options, parse_sm2_sign_options, parse_sm2_verify_options, require_assoc,
     Sm2CipherOptions, Sm2SignOptions, Sm2VerifyOptions,
@@ -102,9 +103,12 @@ pub fn sign_many_with_sk(
     options: Option<&ZendHashTable>,
 ) -> Result<Vec<PhpBytes>, PhpException> {
     guard(|| {
+        // Pool ceiling first (may be below core MAX_BATCH via xhsm.max_batch).
+        ini::require_batch_len(messages.len())?;
+        let msgs: Vec<&[u8]> = messages.iter().map(|m| m.as_slice()).collect();
+        sm2::check_batch_message_bytes(msgs.iter().copied()).map_err(map_err)?;
         let parsed = parse_sign_opts(options)?;
         let wire = parsed.sig_wire.wire;
-        let msgs: Vec<&[u8]> = messages.iter().map(|m| m.as_slice()).collect();
         let opts = sign_opts_from(&parsed);
         let raw = ENGINE.sign_many(sk, &msgs, opts).map_err(map_err)?;
         Ok(raw.into_iter().map(|sig| encode_wire(&sig, wire)).collect())
@@ -112,6 +116,9 @@ pub fn sign_many_with_sk(
 }
 
 /// Batch verify: parallel `messages` / `signatures` (same length). Shared PK load.
+///
+/// Applies `xhsm.max_batch` / [`sm2::MAX_BATCH`] **before** per-item work (1.9.1:
+/// prior PHP path looped `verify_with_opts` and skipped the batch DoS gate).
 pub fn verify_many_with_pk(
     pk: &Sm2PublicKey,
     messages: Vec<PhpBytes>,
@@ -124,6 +131,8 @@ pub fn verify_many_with_pk(
                 "verifyMany: messages and signatures length mismatch",
             )));
         }
+        ini::require_batch_len(messages.len())?;
+        sm2::check_batch_message_bytes(messages.iter().map(|m| m.as_slice())).map_err(map_err)?;
         let parsed = parse_verify_opts(options)?;
         let wire = parsed.sig_wire.wire;
         let mut decoded: Vec<Option<Vec<u8>>> = Vec::with_capacity(signatures.len());

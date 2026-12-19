@@ -342,6 +342,19 @@ fn sign_verify_many_matches_oneshot() {
     // MAX_BATCH DoS gate (1.7.0)
     let too_many: Vec<&[u8]> = vec![b"x"; super::MAX_BATCH + 1];
     assert!(sign_many(&kp.private_key, &too_many, SigEncoding::Der).is_err());
+    assert!(verify_many(
+        &kp.public_key,
+        &too_many
+            .iter()
+            .map(|m| (*m, b"\x00".as_slice()))
+            .collect::<Vec<_>>(),
+        SigEncoding::Der
+    )
+    .is_err());
+    // MAX_BATCH_BYTES (1.9.1): few huge messages still rejected
+    let chunk = vec![0u8; (super::MAX_BATCH_BYTES / 2) + 1];
+    let heavy: [&[u8]; 2] = [chunk.as_slice(), chunk.as_slice()];
+    assert!(sign_many(&kp.private_key, &heavy, SigEncoding::Der).is_err());
     assert_eq!(sigs.len(), 3);
     for (m, s) in msgs.iter().zip(sigs.iter()) {
         assert!(verify(&kp.public_key, m, s, SigEncoding::Der).unwrap());

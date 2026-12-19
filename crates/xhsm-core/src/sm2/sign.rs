@@ -101,15 +101,6 @@ pub fn verify_many(
     )
 }
 
-fn require_batch_len(len: usize) -> Result<()> {
-    if len > super::MAX_BATCH {
-        return Err(Error::invalid_param(
-            "SM2 batch exceeds MAX_BATCH (10000 items)",
-        ));
-    }
-    Ok(())
-}
-
 fn require_message_len(data: &[u8]) -> Result<()> {
     if data.len() > super::MAX_SIGN_MESSAGE {
         return Err(Error::invalid_param("SM2 message exceeds MAX_SIGN_MESSAGE"));
@@ -124,7 +115,8 @@ pub fn verify_many_with_opts(
     opts: Sm2SignOpts<'_>,
 ) -> Result<Vec<bool>> {
     require_nonempty_user_id(opts.user_id)?;
-    require_batch_len(items.len())?;
+    super::check_batch_len(items.len())?;
+    super::check_batch_message_bytes(items.iter().map(|(m, _)| *m))?;
     let ctx = SigCtx::new();
     let point = load_pk(pk)?;
     let mut out = Vec::with_capacity(items.len());
@@ -166,7 +158,8 @@ pub fn sign_many_with_opts(
     opts: Sm2SignOpts<'_>,
 ) -> Result<Vec<Vec<u8>>> {
     require_nonempty_user_id(opts.user_id)?;
-    require_batch_len(messages.len())?;
+    super::check_batch_len(messages.len())?;
+    super::check_batch_message_bytes(messages.iter().copied())?;
     for data in messages {
         require_message_len(data)?;
     }
