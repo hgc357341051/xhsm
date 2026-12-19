@@ -25,20 +25,20 @@ const REDACTED: &str = "[xhsm: redacted]";
 #[php_class]
 #[php(name = "Xhsm\\Sm2KeyPair")]
 pub struct Sm2KeyPair {
-    pub(crate) private_key: Sm2PrivateKeyHandle,
-    pub(crate) public_key: Sm2PublicKeyHandle,
+    sk: Sm2PrivateKeyHandle,
+    pk: Sm2PublicKeyHandle,
 }
 
 #[php_impl]
 impl Sm2KeyPair {
     #[php(name = "getPrivateKey")]
     pub fn get_private_key(&self) -> Sm2PrivateKeyHandle {
-        self.private_key.clone()
+        self.sk.clone()
     }
 
     #[php(name = "getPublicKey")]
     pub fn get_public_key(&self) -> Sm2PublicKeyHandle {
-        self.public_key.clone()
+        self.pk.clone()
     }
 }
 

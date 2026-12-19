@@ -48,10 +48,10 @@ impl Sm2 {
         guard(|| {
             let kp = sm2::generate_keypair().map_err(map_err)?;
             Ok(Sm2KeyPair {
-                private_key: Sm2PrivateKeyHandle {
+                sk: Sm2PrivateKeyHandle {
                     inner: kp.private_key,
                 },
-                public_key: Sm2PublicKeyHandle {
+                pk: Sm2PublicKeyHandle {
                     inner: kp.public_key,
                 },
             })
