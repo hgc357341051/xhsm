@@ -90,12 +90,11 @@ pub fn parse_sm2_cipher_mode(ht: &ZendHashTable) -> Result<Sm2CipherMode> {
 }
 
 fn opt_string(ht: &ZendHashTable, key: &str) -> Option<String> {
-    ht.get(key)
-        .and_then(|z| z.str().ok().map(|s| s.to_string()))
+    ht.get(key).and_then(|z| z.str().map(|s| s.to_string()))
 }
 
 fn opt_bool(ht: &ZendHashTable, key: &str) -> Option<bool> {
-    ht.get(key).and_then(|z| z.bool().ok())
+    ht.get(key).and_then(|z| z.bool())
 }
 
 pub fn require_assoc(ht: &ZendHashTable) -> Result<()> {
