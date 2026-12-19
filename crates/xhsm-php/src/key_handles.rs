@@ -25,8 +25,8 @@ const REDACTED: &str = "[xhsm: redacted]";
 #[php_class]
 #[php(name = "Xhsm\\Sm2KeyPair")]
 pub struct Sm2KeyPair {
-    sk: Sm2PrivateKeyHandle,
-    pk: Sm2PublicKeyHandle,
+    pub(crate) sk: Sm2PrivateKeyHandle,
+    pub(crate) pk: Sm2PublicKeyHandle,
 }
 
 #[php_impl]
