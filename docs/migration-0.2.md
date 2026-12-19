@@ -8,7 +8,7 @@ xhsm **0.2.0 is a breaking release**. There is no `V2\` dual-track.
 | --- | --- |
 | `Xhsm\Signature::*` (incl. `register`) | `Xhsm\Sm2::sign` / `verify` + `Xhsm\Format::*` |
 | `Xhsm\Scenario\*` | Same — pick a Format explicitly |
-| Default `Xhsm\Sm9` | Cargo feature `sm9` (off until in-memory keys; no tempfile) |
+| Default `Xhsm\Sm9` | Cargo feature `sm9` (off by default; **1.3.1** ships in-memory libsmx path — still opt-in) |
 | ThinkPHP Wrapper / dead config | Optional `examples/thinkphp/` (later); call extension directly |
 
 ### Format mapping (old Scenario / Signature versions)

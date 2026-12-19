@@ -22,6 +22,9 @@ pub mod sm2;
 pub mod sm3;
 pub mod sm4;
 
+#[cfg(feature = "sm9")]
+pub mod sm9;
+
 #[cfg(test)]
 mod kat;
 

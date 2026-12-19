@@ -1,6 +1,6 @@
 # xhsm design v1.1 — deeper redesign after 1.0.0
 
-> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14 backends); R16 SM9 still deferred.  
+> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14 backends) + **1.3.1** (R16 SM9, feature off).  
 > **Baseline:** PHP **1.0.0** on `main` (PR #12) implements design-v1 D1–D5 / Phase C.  
 > **Constraints:** Binary-first; no Scenario revival; no fake anti-RE; opaque keys; KATs stay green.
 
@@ -59,7 +59,7 @@ Still refuse: Scenario, Packagist framework SDKs, string obfuscation “anti-RE�
 | R13 | Extract `kat/`; unify dual SM3 digesters | None | **Done in 1.2.0** |
 | R14 | Real backend features (`engine-libsm` / rustcrypto) | Feature | **Done in 1.3.0** (`engine-libsm` default; `engine-rustcrypto` off) |
 | R15 | Remove or quarantine `docs/archive/trae` | Docs | **Done in 1.2.0** (quarantine) |
-| R16 | SM9 in-memory only, default off | Feature | Skipped |
+| R16 | SM9 in-memory only, default off | Feature | **Done in 1.3.1** (libsmx; Cargo `sm9`) |
 | — | Scenario / fake anti-RE / official Packagist SDKs | — | **Permanent no** |
 
 ---

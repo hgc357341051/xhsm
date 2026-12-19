@@ -1,9 +1,10 @@
 #![cfg_attr(windows, feature(abi_vectorcall))]
 
-//! xhsm 1.2 PHP extension — key-centric Binary-first bindings over `xhsm-core`.
+//! xhsm 1.3 PHP extension — key-centric Binary-first bindings over `xhsm-core`.
 //!
 //! Public surface: opaque keys, Sig/Wire/Encoding, Profile (unknown-key reject),
 //! Sm3/Sm4 helpers, Sm4Ctr streaming + `xhsm_version()`.
+//! Optional Cargo feature `sm9` registers `Xhsm\Sm9*` (default off).
 
 use ext_php_rs::prelude::*;
 
@@ -24,6 +25,9 @@ mod sm4;
 mod util;
 mod zend_scrub;
 
+#[cfg(feature = "sm9")]
+mod sm9;
+
 use codec::Codec;
 use exception::Exception;
 use format::{Encoding, Sig, Wire};
@@ -42,7 +46,7 @@ pub fn xhsm_version() -> String {
 #[php_module]
 #[php(startup = "startup")]
 pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
-    module
+    let module = module
         .function(wrap_function!(xhsm_version))
         .class::<Exception>()
         .class::<Sig>()
@@ -58,7 +62,20 @@ pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
         .class::<Sm2PrivateKeyHandle>()
         .class::<Sm2PublicKeyHandle>()
         .class::<Sm4KeyHandle>()
-        .class::<Profile>()
+        .class::<Profile>();
+
+    #[cfg(feature = "sm9")]
+    let module = module
+        .class::<sm9::Sm9>()
+        .class::<sm9::Sm9SignMasterKeyPair>()
+        .class::<sm9::Sm9EncMasterKeyPair>()
+        .class::<sm9::Sm9MasterPrivateKeyHandle>()
+        .class::<sm9::Sm9SignMasterPublicKeyHandle>()
+        .class::<sm9::Sm9EncMasterPublicKeyHandle>()
+        .class::<sm9::Sm9UserSignPrivateKeyHandle>()
+        .class::<sm9::Sm9UserEncPrivateKeyHandle>();
+
+    module
 }
 
 fn startup(ty: i32, mod_num: i32) -> i32 {

@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.3.0 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.3.1 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -12,6 +12,7 @@
  * - Options: wrong-typed present keys → ERR_INVALID_PARAM (no silent defaults).
  * - php.ini: xhsm.allow_hex_keys (default 1 for compat; prod should set 0), xhsm.scrub_zend_strings (default 0, experimental).
  * - Prod: allow_hex_keys=0 + Base64/file BINARY bootstrap (see docs/migration-v1.1.md).
+ * - SM9 classes exist only when the extension is built with Cargo feature `sm9` (default off).
  */
 
 function xhsm_version(): string {}
@@ -159,10 +160,88 @@ namespace Xhsm {
 
     /**
      * Validated profile snapshot. Does not read env — import keys in userland.
+     * With feature sm9: alg sm9_sign / sm9_enc also accepted.
      */
     class Profile
     {
         /** @param array<string,mixed> $options */
         public static function fromArray(array $options): self {}
+    }
+
+    /**
+     * SM9 identity-based crypto (Cargo feature `sm9`, default off).
+     * In-memory keys only — no tempfile / PEM-on-disk path.
+     */
+    class Sm9
+    {
+        public static function generateSignMasterKeyPair(): Sm9SignMasterKeyPair {}
+        public static function generateEncMasterKeyPair(): Sm9EncMasterKeyPair {}
+    }
+
+    class Sm9SignMasterKeyPair
+    {
+        public function getPrivateKey(): Sm9MasterPrivateKey {}
+        public function getPublicKey(): Sm9SignMasterPublicKey {}
+    }
+
+    class Sm9EncMasterKeyPair
+    {
+        public function getPrivateKey(): Sm9MasterPrivateKey {}
+        public function getPublicKey(): Sm9EncMasterPublicKey {}
+    }
+
+    class Sm9MasterPrivateKey
+    {
+        public static function fromHex(string $hex): self {}
+        public static function import(string $encoding, string $material): self {}
+        public function export(string $encoding): string {}
+        /** @deprecated Prefer export(Encoding::BINARY) */
+        public function toHex(): string {}
+        public function extractSignUserKey(string $id): Sm9UserSignPrivateKey {}
+        public function extractEncUserKey(string $id): Sm9UserEncPrivateKey {}
+    }
+
+    class Sm9SignMasterPublicKey
+    {
+        public static function fromHex(string $hex): self {}
+        public static function import(string $encoding, string $material): self {}
+        public function export(string $encoding): string {}
+        /** @deprecated Prefer export(Encoding::BINARY) */
+        public function toHex(): string {}
+        /** @param array<string,mixed>|null $options wire (default Hex) */
+        public function verify(string $id, string $data, string $signature, ?array $options = null): bool {}
+    }
+
+    class Sm9EncMasterPublicKey
+    {
+        public static function fromHex(string $hex): self {}
+        public static function import(string $encoding, string $material): self {}
+        public function export(string $encoding): string {}
+        /** @deprecated Prefer export(Encoding::BINARY) */
+        public function toHex(): string {}
+        /** @param array<string,mixed>|null $options wire (default Hex) */
+        public function encrypt(string $id, string $data, ?array $options = null): string {}
+    }
+
+    class Sm9UserSignPrivateKey
+    {
+        public static function fromHex(string $hex): self {}
+        public static function import(string $encoding, string $material): self {}
+        public function export(string $encoding): string {}
+        /** @deprecated Prefer export(Encoding::BINARY) */
+        public function toHex(): string {}
+        /** @param array<string,mixed>|null $options wire (default Hex) */
+        public function sign(string $data, Sm9SignMasterPublicKey $masterPublicKey, ?array $options = null): string {}
+    }
+
+    class Sm9UserEncPrivateKey
+    {
+        public static function fromHex(string $hex): self {}
+        public static function import(string $encoding, string $material): self {}
+        public function export(string $encoding): string {}
+        /** @deprecated Prefer export(Encoding::BINARY) */
+        public function toHex(): string {}
+        /** @param array<string,mixed>|null $options wire (default Hex); auth/wire fail → ERR_AUTH */
+        public function decrypt(string $id, string $ciphertext, ?array $options = null): string {}
     }
 }

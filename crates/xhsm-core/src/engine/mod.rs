@@ -21,6 +21,9 @@ mod sm4;
 #[cfg(feature = "engine-rustcrypto")]
 mod rustcrypto;
 
+#[cfg(feature = "sm9")]
+mod sm9;
+
 pub use opts::{Sm2EncryptOpts, Sm2SignOpts};
 pub use sm2::{DefaultSm2Engine, Sm2Engine};
 pub use sm3::{DefaultSm3Engine, Sm3Engine};
@@ -28,6 +31,9 @@ pub use sm4::{DefaultSm4Engine, Sm4Engine};
 
 #[cfg(feature = "engine-rustcrypto")]
 pub use rustcrypto::RustCryptoSm2Engine;
+
+#[cfg(feature = "sm9")]
+pub use sm9::{DefaultSm9Engine, Sm9Engine};
 
 #[cfg(all(test, feature = "engine-rustcrypto"))]
 mod cross_backend_tests;

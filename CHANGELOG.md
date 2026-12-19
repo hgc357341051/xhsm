@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.1 — R16 SM9 (feature-gated, default off)
+
+Identity-based SM9 (GB/T 38635) via in-memory keys. **Default builds unchanged** — enable with Cargo feature `sm9`. R14 backends from 1.3.0 untouched.
+
+### Added
+
+- `xhsm-core` feature `sm9`: opaque master/user keys, sign/verify, encrypt/decrypt (libsmx backend; no tempfile; `Result`-mapped errors)
+- `engine::Sm9Engine` + `DefaultSm9Engine`
+- Profile algs `sm9_sign` / `sm9_enc` (when feature on)
+- PHP (feature `sm9`): `Xhsm\Sm9`, master/user key handles, Wire options, BINARY import/export
+- CI: clippy/test/smoke with `--features sm9`
+- `tests/php/smoke_sm9.php`
+
+### Docs
+
+- design-v1.1 R16 marked done (1.3.1); threat model / interop / migration / README note feature-off default
+
 ## 1.3.0 — R14 pluggable crypto backends
 
 Cargo features for swappable SM2 engines. PHP Binary / Wire / SigPolicy contracts unchanged. No R16 SM9.
