@@ -37,4 +37,19 @@ impl Codec {
             Ok(PhpBytes(bytes))
         })
     }
+
+    /// Base64URL encode (no padding) — matches `Wire::BASE64_URL` ciphertext/sig wire.
+    #[php(name = "base64UrlEncode")]
+    pub fn base64_url_encode(data: PhpBytes) -> Result<String, PhpException> {
+        guard(|| Ok(codec::base64url_encode(data.as_slice())))
+    }
+
+    /// Base64URL decode (padding optional, matches core).
+    #[php(name = "base64UrlDecode")]
+    pub fn base64_url_decode(data: String) -> Result<PhpBytes, PhpException> {
+        guard(|| {
+            let bytes = codec::base64url_decode(&data).map_err(map_err)?;
+            Ok(PhpBytes(bytes))
+        })
+    }
 }

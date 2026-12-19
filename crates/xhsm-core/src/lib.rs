@@ -1,4 +1,4 @@
-//! Pure Rust SM2 / SM3 / SM4 primitives for xhsm 1.6.
+//! Pure Rust SM2 / SM3 / SM4 primitives for xhsm 1.7.
 //!
 //! No PHP / `ext-php-rs` dependency. Binary-first: APIs take and return bytes;
 //! hex/base64/base64url live in [`codec`]. SM9 is feature-gated and disabled by default.
@@ -12,9 +12,14 @@
 //!
 //! - **Default (`engine-libsm`):** SM2 free functions + [`engine::DefaultSm2Engine`] use libsm.
 //! - **Optional (`engine-rustcrypto`):** [`engine::RustCryptoSm2Engine`] for Engine injection.
+//! - **RC-only:** `--no-default-features --features engine-rustcrypto` compiles out libsm;
+//!   free functions thin-wrap the RustCrypto engine.
 //! - SM3/SM4 always use RustCrypto crates; not switched by these features.
 
 #![forbid(unsafe_code)]
+
+#[cfg(not(any(feature = "engine-libsm", feature = "engine-rustcrypto")))]
+compile_error!("xhsm-core requires feature `engine-libsm` and/or `engine-rustcrypto`");
 
 pub mod asn1;
 pub mod codec;

@@ -16,7 +16,7 @@ use crate::bytes::PhpBytes;
 use crate::exception::{guard, map_decrypt_err, map_err};
 use crate::ini;
 use crate::key_material::KeyMaterial;
-use crate::options::{parse_wire_opt, require_assoc};
+use crate::options::{parse_sm9_wire_options, require_assoc};
 use crate::util::{decode_wire, encode_wire};
 
 const ENGINE: DefaultSm9Engine = DefaultSm9Engine;
@@ -49,7 +49,7 @@ fn wire_from_options(options: Option<&ZendHashTable>) -> Result<WireEncoding, Ph
         return Ok(WireEncoding::Hex);
     };
     require_assoc(ht).map_err(map_err)?;
-    parse_wire_opt(ht).map_err(map_err)
+    parse_sm9_wire_options(ht).map_err(map_err)
 }
 
 fn import_hex<T, F>(material: KeyMaterial, from_hex: F) -> Result<T, PhpException>

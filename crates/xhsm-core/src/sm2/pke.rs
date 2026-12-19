@@ -18,9 +18,9 @@ use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
 use crate::sm3;
 
 pub(crate) use wire::with_uncompressed_c1_prefix;
+use wire::MAX_PLAINTEXT;
 #[cfg(test)]
 pub(crate) use wire::{C1_LEN, C3_LEN, MIN_CIPHER_LEN};
-pub use wire::{MAX_CIPHERTEXT, MAX_PLAINTEXT};
 
 /// SM2-PKE encrypt. Ciphertext wire:
 /// - `C1C3C2` (default): C1(64) || C3(32) || C2(n) — C1 has **no** `04` prefix

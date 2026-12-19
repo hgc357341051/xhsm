@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.6.0') {
+if (xhsm_version() !== '1.7.0') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -428,5 +428,33 @@ if (!Xhsm\Sm3::hmacVerify('k', 'm', $mac) || Xhsm\Sm3::hmacVerify('k', 'm', '00'
     fail('hmacVerify');
 }
 ok('Sm3::hmacVerify');
+
+// Options unknown keys rejected (1.7.0 — Profile parity)
+try {
+    $sk->sign('x', ['polcy' => 'PERMISSIVE']);
+    fail('unknown option key should throw');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_INVALID_PARAM) {
+        fail('unknown option key code=' . $e->getCode());
+    }
+    ok('options reject unknown key');
+}
+try {
+    $sm4k->encrypt($iv, 'x', ['mod' => 'CBC']);
+    fail('unknown SM4 option key should throw');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_INVALID_PARAM) {
+        fail('unknown SM4 option key code=' . $e->getCode());
+    }
+    ok('SM4 options reject unknown key');
+}
+
+// Codec Base64URL (1.7.0)
+$b64u = Xhsm\Codec::base64UrlEncode('hello+/=');
+$back = Xhsm\Codec::base64UrlDecode($b64u);
+if ($back !== 'hello+/=') {
+    fail('Codec base64Url roundtrip');
+}
+ok('Codec::base64UrlEncode/Decode');
 
 echo "ALL PASSED\n";

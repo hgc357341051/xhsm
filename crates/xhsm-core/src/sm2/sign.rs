@@ -99,6 +99,15 @@ pub fn verify_many(
     )
 }
 
+fn require_batch_len(len: usize) -> Result<()> {
+    if len > super::MAX_BATCH {
+        return Err(Error::invalid_param(
+            "SM2 batch exceeds MAX_BATCH (10000 items)",
+        ));
+    }
+    Ok(())
+}
+
 /// Batch verify with shared `SigCtx` / public point.
 pub fn verify_many_with_opts(
     pk: &Sm2PublicKey,
@@ -106,6 +115,7 @@ pub fn verify_many_with_opts(
     opts: Sm2SignOpts<'_>,
 ) -> Result<Vec<bool>> {
     require_nonempty_user_id(opts.user_id)?;
+    require_batch_len(items.len())?;
     let ctx = SigCtx::new();
     let point = load_pk(pk)?;
     let mut out = Vec::with_capacity(items.len());
@@ -147,6 +157,7 @@ pub fn sign_many_with_opts(
     opts: Sm2SignOpts<'_>,
 ) -> Result<Vec<Vec<u8>>> {
     require_nonempty_user_id(opts.user_id)?;
+    require_batch_len(messages.len())?;
     let ctx = SigCtx::new();
     let sk_n = load_sk(sk)?;
     let pk = ctx

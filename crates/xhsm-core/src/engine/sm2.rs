@@ -102,6 +102,11 @@ pub trait Sm2Engine {
         items: &[(&[u8], &[u8])],
         opts: Sm2SignOpts<'_>,
     ) -> Result<Vec<bool>> {
+        if items.len() > sm2::MAX_BATCH {
+            return Err(crate::Error::invalid_param(
+                "SM2 batch exceeds MAX_BATCH (10000 items)",
+            ));
+        }
         let mut out = Vec::with_capacity(items.len());
         for (data, signature) in items {
             out.push(self.verify_with_opts(pk, data, signature, opts)?);
@@ -116,6 +121,11 @@ pub trait Sm2Engine {
         messages: &[&[u8]],
         opts: Sm2SignOpts<'_>,
     ) -> Result<Vec<Vec<u8>>> {
+        if messages.len() > sm2::MAX_BATCH {
+            return Err(crate::Error::invalid_param(
+                "SM2 batch exceeds MAX_BATCH (10000 items)",
+            ));
+        }
         let mut out = Vec::with_capacity(messages.len());
         for data in messages {
             out.push(self.sign_with_opts(sk, data, opts)?);
@@ -124,7 +134,8 @@ pub trait Sm2Engine {
     }
 }
 
-/// Production engine: libsm ECC + in-crate PKE (feature `engine-libsm`, default).
+/// Production engine: delegates to free functions (libsm when `engine-libsm`,
+/// else RustCrypto when only `engine-rustcrypto` is enabled).
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DefaultSm2Engine;
 

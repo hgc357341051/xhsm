@@ -1,10 +1,15 @@
-//! SM2 key pair generation and key loading.
+//! SM2 key pair type and (libsm) generation / load helpers.
 
+#[cfg(feature = "engine-libsm")]
 use libsm::sm2::ecc::EccCtx;
+#[cfg(feature = "engine-libsm")]
 use libsm::sm2::signature::SigCtx;
+#[cfg(feature = "engine-libsm")]
 use num_bigint::BigUint;
+#[cfg(feature = "engine-libsm")]
 use num_traits::Zero;
 
+#[cfg(feature = "engine-libsm")]
 use crate::error::{Error, Result};
 use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
 
@@ -15,6 +20,7 @@ pub struct KeyPair {
 }
 
 /// Generate an SM2 key pair. Public key is uncompressed `04||X||Y`.
+#[cfg(feature = "engine-libsm")]
 pub fn generate_keypair() -> Result<KeyPair> {
     let ctx = SigCtx::new();
     let (pk, sk) = ctx
@@ -32,6 +38,7 @@ pub fn generate_keypair() -> Result<KeyPair> {
     })
 }
 
+#[cfg(feature = "engine-libsm")]
 pub(crate) fn load_sk(sk: &Sm2PrivateKey) -> Result<BigUint> {
     let ctx = SigCtx::new();
     let n = ctx
@@ -48,6 +55,7 @@ pub(crate) fn load_sk(sk: &Sm2PrivateKey) -> Result<BigUint> {
     Ok(n)
 }
 
+#[cfg(feature = "engine-libsm")]
 pub(crate) fn load_pk(pk: &Sm2PublicKey) -> Result<libsm::sm2::ecc::Point> {
     let ctx = SigCtx::new();
     ctx.load_pubkey(pk.as_uncompressed())

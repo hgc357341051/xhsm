@@ -1,6 +1,6 @@
-# Interop notes (xhsm 1.6.0)
+# Interop notes (xhsm 1.7.0)
 
-Workspace **1.6.0**: `Format` removed; `sig`+`wire` only; SM4 AAD capped at **16 MiB** (streams **256 MiB**); `Sm2Engine` opts-first. PHP options reject legacy `fmt`/`format`.
+Workspace **1.7.0**: `Format` removed; `sig`+`wire` only; SM4 AAD capped at **16 MiB** (streams **256 MiB**); `Sm2Engine` opts-first; PHP options reject legacy `fmt`/`format` **and unknown keys**; SM2 batch ≤ **10_000**; optional RC-only build without libsm.
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
@@ -125,7 +125,7 @@ xhsm does **not** link libssl for 国密.
 
 | Feature | Default | Who uses it |
 | --- | --- | --- |
-| `engine-libsm` | **on** | PHP free functions + `DefaultSm2Engine` (libsm SM2) |
+| `engine-libsm` | **on** | PHP free functions + `DefaultSm2Engine` (libsm SM2); compile-out with `--no-default-features --features engine-rustcrypto` |
 | `engine-rustcrypto` | **off** | Optional `RustCryptoSm2Engine` — same Sig×Wire / 64B C1 contracts when injected |
 
 SM3/SM4 are always RustCrypto crates. Enabling `engine-rustcrypto` does not change PHP wire defaults. Cross-engine sign/PKE roundtrips are covered in core tests when the feature is on.

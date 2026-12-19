@@ -9,13 +9,12 @@ repository.workspace = true
 [features]
 # Documented default: SM2 free functions + Default*Engine use libsm ECC.
 # SM3/SM4 already use RustCrypto crates regardless of these features.
+# At least one of `engine-libsm` / `engine-rustcrypto` must be enabled.
 default = ["engine-libsm"]
-# Marker + (today) required path for production SM2. Kept as a named feature so
-# `--no-default-features --features engine-rustcrypto` can opt into the alternate
-# engine without implying libsm is "the only" backend forever.
-engine-libsm = []
-# Alternate SM2 Engine trait impl (RustCrypto `sm2` 0.14). Default-off.
-# Does not change PHP free-function defaults unless callers inject the engine.
+# Production SM2 path (libsm ECC + in-crate PKE). Compiles out when disabled.
+engine-libsm = ["dep:libsm"]
+# Alternate SM2 Engine + free-fn path (RustCrypto `sm2` 0.14). Default-off.
+# With `--no-default-features --features engine-rustcrypto`, libsm is not linked.
 # Requires a recent rustc (elliptic-curve 0.14 / MSRV ~1.87+).
 engine-rustcrypto = ["dep:sm2-rc"]
 # SM9 identity-based crypto (in-memory keys via libsmx; no tempfile / no panic-as-API).
@@ -29,7 +28,7 @@ hex = { workspace = true }
 base64 = { workspace = true }
 zeroize = { workspace = true }
 subtle = { workspace = true }
-libsm = { workspace = true }
+libsm = { workspace = true, optional = true }
 num-bigint = { workspace = true }
 num-traits = { workspace = true }
 yasna = { workspace = true }

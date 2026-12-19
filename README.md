@@ -1,16 +1,16 @@
 # xhsm
 
-Rust + [ext-php-rs](https://github.com/davidcole1340/ext-php-rs) PHP extension for **SM2 / SM3 / SM4** (pure Rust; no runtime link to system OpenSSL). Optional **SM9** via Cargo feature `sm9` (default **off**).
+基于 Rust + [ext-php-rs](https://github.com/davidcole1340/ext-php-rs) 的 PHP 扩展，提供 **SM2 / SM3 / SM4**（纯 Rust，运行时不链接系统 OpenSSL）。可选 **SM9** 通过 Cargo feature `sm9` 启用（默认 **关闭**）。
 
-**Version 1.5** is key-centric Binary-first: opaque keys, `Sig` × `Wire`, explicit `export`, hardened Profile, SM4-CTR / GCM encrypt streaming, SM2 batch sign/verify, opts-first Rust SM2 API, shared PKE wire, SM4/PKE size caps, pluggable SM2 backends (`engine-libsm` default / `engine-rustcrypto` off), optional SM9 (in-memory, feature `sm9`), `xhsm-verify` Sig×Wire. See [`docs/design-v1.1.md`](docs/design-v1.1.md), [`docs/migration-v1.1.md`](docs/migration-v1.1.md).
+**1.7** 以密钥为中心、Binary 优先：不透明密钥句柄、`Sig` × `Wire`、显式 `export`、加固的 Profile、SM4-CTR / GCM 加密流、SM2 批量签名/验签、opts-first Rust SM2 API、共享 PKE wire、SM4/PKE 体积上限、可插拔 SM2 后端（`engine-libsm` 默认开 / `engine-rustcrypto` 默认可选且可 compile-out libsm）、可选 SM9（内存密钥，`sm9`）、`xhsm-verify` Sig×Wire。详见 [`docs/design-v1.1.md`](docs/design-v1.1.md)、[`docs/migration-v1.1.md`](docs/migration-v1.1.md)。
 
-## Requirements
+## 环境要求
 
-- PHP **8.1–8.4** (floor 8.1; `php-config` on `PATH`)
-- Rust toolchain (`cargo`)
-- libclang (for ext-php-rs bindgen)
+- PHP **8.1–8.4**（最低 8.1；`PATH` 上需有 `php-config`）
+- Rust 工具链（`cargo`）
+- libclang（供 ext-php-rs bindgen）
 
-## Build
+## 构建
 
 ```bash
 cargo build -p xhsm --release
@@ -19,26 +19,32 @@ cargo build -p xhsm --release
 
 ```bash
 php -d extension=./target/release/libxhsm.so -r 'echo xhsm_version();'
-# 1.6.0
+# 1.7.0
 ```
 
-Optional SM9:
+可选 SM9：
 
 ```bash
 cargo build -p xhsm --release --features sm9
 php -d extension=./target/release/libxhsm.so tests/php/smoke_sm9.php
 ```
 
-Workspace crates:
+仅 RustCrypto、不链接 libsm：
 
-| Crate | Role |
+```bash
+cargo test -p xhsm-core --no-default-features --features engine-rustcrypto
+```
+
+工作区 crate：
+
+| Crate | 职责 |
 | --- | --- |
-| `xhsm-core` | Pure Rust primitives (`cargo test -p xhsm-core`) |
-| `xhsm` (`crates/xhsm-php`) | Thin PHP cdylib |
+| `xhsm-core` | 纯 Rust 原语（`cargo test -p xhsm-core`） |
+| `xhsm`（`crates/xhsm-php`） | 薄 PHP cdylib |
 
-Cargo features: `engine-libsm` (**default on**), `engine-rustcrypto` (default **off**, Rust `Sm2Engine` only). Also default-off: `sm9` (in-memory SM9 via libsmx), `ecb`. SM4-GCM is always built (hand-rolled + KAT-locked).
+Cargo features：`engine-libsm`（**默认开**）、`engine-rustcrypto`（默认 **关**；可与默认并存，或 `--no-default-features` 单独启用）。另有默认关闭的：`sm9`（内存 SM9，经 libsmx）、`ecb`。SM4-GCM 始终编译（手写实现 + KAT 锁定）。
 
-## Quick start (key-centric)
+## 快速开始（密钥中心）
 
 ```php
 <?php
@@ -46,7 +52,7 @@ $pair = Xhsm\Sm2::generateKeyPair();
 $sk = $pair->getPrivateKey();
 $pk = $pair->getPublicKey();
 
-$sig = $sk->sign('hello'); // default Sig::DER × Wire::HEX, LowS
+$sig = $sk->sign('hello'); // 默认 Sig::DER × Wire::HEX，LowS
 $ok  = $pk->verify('hello', $sig);
 
 $ct = $pk->encrypt("\x00binary");
@@ -54,38 +60,39 @@ $pt = $sk->decrypt($ct);
 
 echo Xhsm\Sm3::hash('abc');
 
-$key = Xhsm\Sm4Key::import('BINARY', $keyBin); // prefer BINARY; HEX needs allow_hex_keys=1
+$key = Xhsm\Sm4Key::import('BINARY', $keyBin); // 优先 BINARY；HEX 需 allow_hex_keys=1
 $iv  = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM);
-$ct  = $key->encrypt($iv, 'payload');           // default GCM
+$ct  = $key->encrypt($iv, 'payload');           // 默认 GCM
 $pt  = $key->decrypt($iv, $ct);
 ```
 
-Hardened prod: `xhsm.allow_hex_keys=0` + Base64/file BINARY bootstrap — see [`docs/migration-v1.1.md`](docs/migration-v1.1.md).
+生产加固：`xhsm.allow_hex_keys=0` + Base64/文件 BINARY 引导 — 见 [`docs/migration-v1.1.md`](docs/migration-v1.1.md)。
 
-IDE stubs: [`stubs/xhsm.php`](stubs/xhsm.php).
+IDE stubs：[`stubs/xhsm.php`](stubs/xhsm.php)。
 
-## Public API (1.5)
+## 公共 API（1.7）
 
-`Xhsm\Sm2` (constants + `generateKeyPair`), `Sm2KeyPair`, `Sm2PrivateKey` (`sign` / `signMany`), `Sm2PublicKey` (`verify` / `verifyMany`), `Sm4Key` (`ctrStream` / `gcmEncryptStream`), `Sm3`, `Sm3Hasher`, `Sm4` (constants + `generateIv`/`nonce`/`ctrStream`), `Sm4Ctr`, `Sm4Gcm`, `Sig`, `Wire`, `Encoding`, `Profile` (`alg`/`get`/`getBool`), `Codec`, `Exception`, `xhsm_version()`.
+`Xhsm\Sm2`（常量 + `generateKeyPair`）、`Sm2KeyPair`、`Sm2PrivateKey`（`sign` / `signMany`）、`Sm2PublicKey`（`verify` / `verifyMany`）、`Sm4Key`（`ctrStream` / `gcmEncryptStream`）、`Sm3`、`Sm3Hasher`、`Sm4`（常量 + `generateIv`/`nonce`/`ctrStream`）、`Sm4Ctr`、`Sm4Gcm`、`Sig`、`Wire`、`Encoding`、`Profile`（`alg`/`get`/`getBool`）、`Codec`（含 Base64URL）、`Exception`、`xhsm_version()`。
 
-**Feature `sm9`:** `Xhsm\Sm9`, `Sm9SignMasterKeyPair` / `Sm9EncMasterKeyPair`, `Sm9MasterPrivateKey`, `Sm9SignMasterPublicKey` / `Sm9EncMasterPublicKey`, `Sm9UserSignPrivateKey` / `Sm9UserEncPrivateKey`.
+**Feature `sm9`：** `Xhsm\Sm9`、`Sm9SignMasterKeyPair` / `Sm9EncMasterKeyPair`、`Sm9MasterPrivateKey`、`Sm9SignMasterPublicKey` / `Sm9EncMasterPublicKey`、`Sm9UserSignPrivateKey` / `Sm9UserEncPrivateKey`。
 
-**Removed (since 1.0):** static hex `Sm2::sign` / `Sm4::encrypt`, `Format::*`, Scenario / Signature.
+**自 1.0 起已移除：** 静态 hex `Sm2::sign` / `Sm4::encrypt`、`Format::*`、Scenario / Signature。
 
-| Contract | Rule |
+| 约定 | 规则 |
 | --- | --- |
-| Business data | PHP binary strings |
-| Key import | Prefer `import('BINARY', …)`; HEX/`fromHex` gated by `xhsm.allow_hex_keys` |
-| Ciphertext / sig / digest | Wire encoding (default hex) |
-| Decrypt | binary |
-| Verify fail | `false`; auth fail → `ERR_AUTH` |
+| 业务数据 | PHP 二进制字符串 |
+| 密钥导入 | 优先 `import('BINARY', …)`；HEX/`fromHex` 受 `xhsm.allow_hex_keys` 约束 |
+| 密文 / 签名 / 摘要 | Wire 编码（默认 hex） |
+| 解密 | 返回二进制明文 |
+| 验签失败 | `false`；认证失败 → `ERR_AUTH` |
+| 选项数组 | 未知键拒绝（与 Profile 一致）；错类型拒绝 |
 
-SM4-ECB requires `allowInsecureEcb=true` in options / Profile.
+SM4-ECB 需在 options / Profile 中显式 `allowInsecureEcb=true`。
 
-## Frameworks
+## 框架
 
-No official Laravel / Symfony / Yii / Hyperf / **webman** / ThinkPHP Composer SDK. Call the extension directly; thin helpers under [`examples/`](examples/).
+无官方 Laravel / Symfony / Yii / Hyperf / **webman** / ThinkPHP Composer SDK。请直接调用扩展；薄封装见 [`examples/`](examples/)。
 
 ## CI
 
-- **PR / main:** [`.github/workflows/pr.yml`](.github/workflows/pr.yml) — `cargo test`/`fmt`/`clippy` + Linux PHP **8.1–8.4** smoke
+- **PR / main：** [`.github/workflows/pr.yml`](.github/workflows/pr.yml) — `cargo test`/`fmt`/`clippy`（含 RC-only）+ Linux PHP **8.1–8.4** smoke
