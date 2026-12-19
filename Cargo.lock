@@ -77,7 +77,7 @@ dependencies = [
 name = "block-buffer"
 version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7"
+checksum = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100.2.67480afc6c70dfd7"
 dependencies = [
  "hybrid-array",
  "zeroize",
@@ -633,7 +633,7 @@ dependencies = [
 name = "ghash"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0d8a4362ccb29cb0b265253fb0a2728f592895ee6854fd9bc13f2ffda266ff1"
+checksum = "f0d8a4362ccb29cb0.2.6253fb0a2728f592895ee6854fd9bc13f2ffda266ff1"
 dependencies = [
  "opaque-debug",
  "polyval",
@@ -790,7 +790,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 name = "libbz2-rs-sys"
 version = "0.2.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d7ec35daa100c021d93d843dffb47767f7a042751403fccb254424fb4ba9252"
+checksum = "1d7ec35daa100c021d93d843dffb47767f7a0.2.61403fccb254424fb4ba9252"
 
 [[package]]
 name = "libc"
@@ -1149,7 +1149,7 @@ dependencies = [
 name = "rand_chacha"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb"
+checksum = "d30.2.6f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb"
 dependencies = [
  "ppv-lite86",
  "rand_core",
@@ -1683,7 +1683,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "xhsm"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "ext-php-rs",
  "xhsm-core",
@@ -1691,7 +1691,7 @@ dependencies = [
 
 [[package]]
 name = "xhsm-core"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "base64 0.22.1",
  "cbc",
