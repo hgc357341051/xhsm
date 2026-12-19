@@ -26,7 +26,7 @@ function createVerify(sm2) {
    */
   function verifySignature(msg, sig, publicKey, options) {
     options = options || {}
-    const userId = options.userId || options.user_id || '1234567812345678'
+    const userId = resolveUserId(options)
     const policy = parsePolicy(options.policy || options.sigPolicy || 'LOW_S')
     const { isDer, wire } = resolveEncoding(options)
 
@@ -39,7 +39,10 @@ function createVerify(sm2) {
       }
       sigHex = base64ToHex(sig)
     } else if (wire === 'BASE64URL') {
-      sigHex = base64UrlToHex(String(sig))
+      if (typeof sig !== 'string') {
+        throw new Error('BASE64URL wire expects a string signature')
+      }
+      sigHex = base64UrlToHex(sig)
     } else if (wire === 'BINARY') {
       sigHex = binaryToHex(sig)
     } else {
@@ -67,6 +70,26 @@ function createVerify(sm2) {
     return !!ok
   }
   return verifySignature
+}
+
+/** Empty userId must throw (PHP InvalidParam); omitted → default ZA id. */
+function resolveUserId(options) {
+  const raw =
+    options.userId !== undefined
+      ? options.userId
+      : options.user_id !== undefined
+        ? options.user_id
+        : undefined
+  if (raw === undefined || raw === null) {
+    return '1234567812345678'
+  }
+  if (typeof raw !== 'string') {
+    throw new Error('options.userId must be a string')
+  }
+  if (raw === '') {
+    throw new Error('options.userId must be non-empty')
+  }
+  return raw
 }
 
 /** Normalize policy aliases to LOW_S | PERMISSIVE; unknown → throw (PHP parity). */

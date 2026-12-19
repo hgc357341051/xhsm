@@ -38,6 +38,27 @@ pub(crate) fn map_libsmx(err: libsmx::error::Error) -> Error {
     }
 }
 
+/// Map libsmx errors on the **decrypt** path so ciphertext shape / C1 validity
+/// cannot be oracled apart from MAC failure (then [`Error::blur_decrypt`]).
+///
+/// Attacker-controlled CT can yield `InvalidInputLength`, `NotOnCurve`, etc.;
+/// those must not surface as `InvalidParam` / `InvalidKey` vs `Auth`.
+pub(crate) fn map_libsmx_decrypt(err: libsmx::error::Error) -> Error {
+    use libsmx::error::Error as E;
+    match err {
+        E::InvalidPublicKey | E::NotOnCurve | E::PointAtInfinity => {
+            Error::decode("invalid SM9 ciphertext")
+        }
+        E::InvalidInputLength | E::InvalidInput | E::IntegerOutOfRange => {
+            Error::decode("invalid SM9 ciphertext")
+        }
+        E::Sm9DecryptFailed | E::DecryptFailed | E::AuthTagMismatch => {
+            Error::auth("SM9 decrypt failed")
+        }
+        other => map_libsmx(other),
+    }
+}
+
 pub(crate) fn require_nonempty_id(id: &[u8]) -> Result<()> {
     if id.is_empty() {
         return Err(Error::invalid_param("SM9 identity must be non-empty"));

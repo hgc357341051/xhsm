@@ -4,7 +4,7 @@
 
 - Integrity of SM2-PKE via C3 check (`ERR_AUTH` on tamper)
 - No padding-oracle detail on CBC/ECB decrypt failures (blurred message)
-- **Core + PHP** decrypt boundaries blur attacker-influenced failures (`InvalidFormat` / `InvalidParam` / `Decode` / `Auth`) → single `Auth` / `ERR_AUTH` for SM2-PKE / SM4 / SM9 decrypt (no wire/IV/format oracle for Rust/FFI or PHP); SM4 also blurs bad **IV hex / length** (`InvalidParam`)
+- **Core + PHP** decrypt boundaries blur attacker-influenced failures (`InvalidFormat` / `InvalidParam` / `Decode` / `Auth`) → single `Auth` / `ERR_AUTH` for SM2-PKE / SM4 / SM9 decrypt **and** `RustCryptoSm2Engine` (no wire/IV/C1/format oracle for Rust/FFI or PHP); SM9 also maps off-curve C1 → blurred Auth (≥1.3.2); SM4 also blurs bad **IV hex / length** (`InvalidParam`)
 - Crypto **options** reject wrong-typed present keys (no silent default); AAD is binary-safe
 - No process-global crypto registry (FPM / Swoole / Hyperf / **webman** / Octane)
 - SM9 **Cargo feature off by default**; when enabled, keys are **in-memory only** (libsmx; no tempfile PEM; errors via `Result`, not panic-as-API)
@@ -17,6 +17,7 @@
 - SM2 sign **and** verify default **low-s** (PHP + `xhsm-verify`); pass `PERMISSIVE` only for legacy high-s peers; unknown JS policy **throws**
 - SM2-PKE decrypt accepts GmSSL-style leading `04` C1 via dual-try (canonical 64B preferred)
 - Prefer `Sm3::hmacVerify` / core `hmac_verify` over raw `==` on HMAC tags
+- SM4-ECB requires `allow_insecure_ecb=true` / `allowInsecureEcb` even if Cargo feature `ecb` is enabled (feature alone is not a silent bypass)
 
 ## Out of scope / documented limits
 

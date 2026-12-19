@@ -2,12 +2,12 @@
 
 use rand_core::OsRng;
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::sm9::keys::{
     Sm9EncMasterPublicKey, Sm9MasterPrivateKey, Sm9SignMasterPublicKey, Sm9UserEncPrivateKey,
     Sm9UserSignPrivateKey,
 };
-use crate::sm9::{map_libsmx, require_nonempty_id};
+use crate::sm9::{map_libsmx, map_libsmx_decrypt, require_nonempty_id};
 
 /// Encoded signature length: `h` (32) || `S` (65).
 pub const SIGNATURE_LEN: usize = 32 + 65;
@@ -120,8 +120,14 @@ pub fn encrypt(master_pk: &Sm9EncMasterPublicKey, id: &[u8], plaintext: &[u8]) -
 }
 
 /// Decrypt SM9 ciphertext for identity `id`.
+///
+/// Attacker-influenced failures (short CT, off-curve C1, MAC) blur to [`ErrorKind::Auth`]
+/// via [`crate::error::Error::blur_decrypt`] (same contract as SM2-PKE / SM4).
+/// Empty `id` and unusable user key remain precise `InvalidParam` / `InvalidKey`.
 pub fn decrypt(user_sk: &Sm9UserEncPrivateKey, id: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>> {
     require_nonempty_id(id)?;
     let de = user_sk.to_libsmx()?;
-    libsmx::sm9::sm9_decrypt(id, ciphertext, &de).map_err(map_libsmx)
+    libsmx::sm9::sm9_decrypt(id, ciphertext, &de)
+        .map_err(map_libsmx_decrypt)
+        .map_err(Error::blur_decrypt)
 }

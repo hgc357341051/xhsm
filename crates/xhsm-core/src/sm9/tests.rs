@@ -38,6 +38,18 @@ fn decrypt_tamper_auth() {
 }
 
 #[test]
+fn decrypt_short_and_bad_c1_blur_to_auth() {
+    let kp = generate_enc_master_keypair();
+    let id = b"bob";
+    let usk = extract_enc_user_key(&kp.private_key, id).unwrap();
+    // Short CT and off-curve/all-zero C1 must not oracle InvalidParam / InvalidKey.
+    let short = decrypt(&usk, id, &[0u8; 10]).unwrap_err();
+    assert_eq!(short.kind(), ErrorKind::Auth);
+    let bad_c1 = decrypt(&usk, id, &[0u8; 160]).unwrap_err();
+    assert_eq!(bad_c1.kind(), ErrorKind::Auth);
+}
+
+#[test]
 fn empty_id_rejected() {
     let kp = generate_sign_master_keypair();
     match extract_sign_user_key(&kp.private_key, b"") {

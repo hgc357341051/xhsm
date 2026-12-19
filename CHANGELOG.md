@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.2 — Post-1.3.1 deep-dig hardening
+
+Residual vulns/bugs after R14 backends + R16 SM9. Breaking only if callers relied on distinct decrypt `ErrorKind`s for malformed SM9 / RustCrypto ciphertexts.
+
+### Security / correctness
+- **SM9 decrypt ErrorKind blur:** short CT / off-curve C1 / MAC fail → single `Auth` (was `InvalidParam` / `InvalidKey` / `Auth` oracle); empty id + bad user key stay precise
+- **RustCrypto SM2 engine decrypt blur:** short / ASN.1 parse / Auth → `Auth` (parity with libsm free-function path)
+- **RustCrypto ASN.1 decrypt:** fixed-C1 only — no GmSSL dual-try on packed wire (libsm 1.2.4 parity)
+- **SM9 Profile:** reject empty `msk_env`/`mpk_env`/`usk_env` when set; disagreeing `id`/`identity` → `InvalidParam`
+- **PHP SM9 `toHex`:** HEX deny checked **before** `E_USER_DEPRECATED` (`allow_hex_keys=0` parity with SM2 handles)
+- **SM4-ECB:** Cargo feature `ecb` no longer bypasses `allow_insecure_ecb` (explicit opt-in always)
+- **Examples `_shared`:** do not inject `sig`/`wire` when caller passes legacy `format`/`fmt`; default key encoding **BASE64**
+- **JS `xhsm-verify`:** empty `userId` throws (PHP parity); `BASE64URL` rejects non-string sig; SM9 KeyPair serialize/debug redact
+
+### Docs / JS
+- Threat model / interop / migration note 1.3.2; `xhsm-verify` package version **1.3.2**
+
 ## 1.3.1 — R16 SM9 (feature-gated, default off)
 
 Identity-based SM9 (GB/T 38635) via in-memory keys. **Default builds unchanged** — enable with Cargo feature `sm9`. R14 backends from 1.3.0 untouched.

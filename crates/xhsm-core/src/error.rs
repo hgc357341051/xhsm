@@ -90,8 +90,9 @@ impl Error {
     ///
     /// Maps `InvalidFormat` / `InvalidParam` / `Decode` / `Auth` → `Auth` with a
     /// generic message so Rust/FFI consumers cannot oracle wire vs integrity
-    /// (PHP bindings already blur; core public decrypt APIs do the same ≥ 1.2.5).
-    /// Leaves `InvalidKey` / `Internal` / `Unsupported` unchanged.
+    /// (PHP bindings already blur; SM2-PKE / SM4 / SM9 / RustCrypto engine decrypt
+    /// use this ≥ 1.2.5 / 1.3.2). Leaves `InvalidKey` / `Internal` / `Unsupported`
+    /// unchanged (caller key / config errors stay precise).
     pub fn blur_decrypt(self) -> Self {
         match self.kind() {
             ErrorKind::InvalidFormat

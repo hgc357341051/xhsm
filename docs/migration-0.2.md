@@ -57,7 +57,7 @@ $ok  = Xhsm\Sm2::verify($pk, 'hello', $sig, Xhsm\Format::DER_HEX);
 
 ## SM4 policy
 
-- **ECB** requires `allowInsecureEcb: true` (6th argument) or Cargo feature `ecb`.
+- **ECB** requires `allowInsecureEcb: true` (explicit opt-in). Cargo feature `ecb` alone is **not** enough (≥1.3.2).
 - Prefer CBC / GCM. Use `Xhsm\Sm4::generateIv($mode)` for IV/nonce.
 - GCM auth failure → `ERR_AUTH`.
 

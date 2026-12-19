@@ -312,6 +312,16 @@ fn validate_sm9(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
     if let Some(w) = map.get("wire").and_then(|v| v.as_str()) {
         WireEncoding::parse(w)?;
     }
+    if let (Some(a), Some(b)) = (
+        map.get("id").and_then(|v| v.as_str()),
+        map.get("identity").and_then(|v| v.as_str()),
+    ) {
+        if a != b {
+            return Err(Error::invalid_param(
+                "id and identity disagree; set only one",
+            ));
+        }
+    }
     if let Some(id) = map
         .get("id")
         .or_else(|| map.get("identity"))
@@ -319,6 +329,15 @@ fn validate_sm9(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
     {
         if id.is_empty() {
             return Err(Error::invalid_param("SM9 identity must be non-empty"));
+        }
+    }
+    for k in ["msk_env", "mpk_env", "usk_env"] {
+        if let Some(s) = map.get(k).and_then(|v| v.as_str()) {
+            if s.is_empty() {
+                return Err(Error::invalid_param(
+                    "profile string key must be non-empty when set",
+                ));
+            }
         }
     }
     Ok(())
@@ -441,6 +460,15 @@ mod tests {
     #[test]
     fn rejects_empty_sm9_identity() {
         let m = str_map(&[("alg", "sm9_enc"), ("id", "")]);
+        assert!(validate(&m).is_err());
+    }
+
+    #[cfg(feature = "sm9")]
+    #[test]
+    fn rejects_empty_sm9_env_and_disagreeing_id() {
+        let m = str_map(&[("alg", "sm9_sign"), ("msk_env", "")]);
+        assert!(validate(&m).is_err());
+        let m = str_map(&[("alg", "sm9_enc"), ("id", "alice"), ("identity", "bob")]);
         assert!(validate(&m).is_err());
     }
 }

@@ -164,6 +164,36 @@ impl Sm9SignMasterKeyPair {
     pub fn get_public_key(&self) -> Sm9SignMasterPublicKeyHandle {
         self.pk.clone()
     }
+
+    #[php(name = "__toString")]
+    pub fn to_string_redacted(&self) -> String {
+        REDACTED.to_string()
+    }
+
+    #[php(name = "__debugInfo")]
+    pub fn debug_info(&self) -> Vec<(String, String)> {
+        vec![("xhsm".into(), REDACTED.into())]
+    }
+
+    #[php(name = "__serialize")]
+    pub fn serialize_deny(&self) -> Result<Vec<(String, String)>, PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__unserialize")]
+    pub fn unserialize_deny(&mut self, _data: &ZendHashTable) -> Result<(), PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__sleep")]
+    pub fn sleep_deny(&self) -> Result<Vec<String>, PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__wakeup")]
+    pub fn wakeup_deny(&mut self) -> Result<(), PhpException> {
+        Err(export_denied())
+    }
 }
 
 #[derive(Clone)]
@@ -184,6 +214,36 @@ impl Sm9EncMasterKeyPair {
     #[php(name = "getPublicKey")]
     pub fn get_public_key(&self) -> Sm9EncMasterPublicKeyHandle {
         self.pk.clone()
+    }
+
+    #[php(name = "__toString")]
+    pub fn to_string_redacted(&self) -> String {
+        REDACTED.to_string()
+    }
+
+    #[php(name = "__debugInfo")]
+    pub fn debug_info(&self) -> Vec<(String, String)> {
+        vec![("xhsm".into(), REDACTED.into())]
+    }
+
+    #[php(name = "__serialize")]
+    pub fn serialize_deny(&self) -> Result<Vec<(String, String)>, PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__unserialize")]
+    pub fn unserialize_deny(&mut self, _data: &ZendHashTable) -> Result<(), PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__sleep")]
+    pub fn sleep_deny(&self) -> Result<Vec<String>, PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__wakeup")]
+    pub fn wakeup_deny(&mut self) -> Result<(), PhpException> {
+        Err(export_denied())
     }
 }
 
@@ -231,6 +291,8 @@ impl Sm9MasterPrivateKeyHandle {
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        // Deny before deprecation so allow_hex_keys=0 does not emit E_USER_DEPRECATED.
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }
@@ -332,6 +394,7 @@ impl Sm9SignMasterPublicKeyHandle {
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }
@@ -426,6 +489,7 @@ impl Sm9EncMasterPublicKeyHandle {
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }
@@ -519,6 +583,7 @@ impl Sm9UserSignPrivateKeyHandle {
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }
@@ -613,6 +678,7 @@ impl Sm9UserEncPrivateKeyHandle {
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }

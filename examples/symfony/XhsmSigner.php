@@ -5,8 +5,8 @@ declare(strict_types=1);
  * Symfony-shaped thin helper — import key material once at construct; hold opaque handles only.
  * Prefer this pattern over per-request hex args in long-lived workers.
  *
- * $encoding: HEX (default), BINARY (raw bytes), or BASE64 (Base64 of raw → BINARY import).
- * With xhsm.allow_hex_keys=0 use BASE64 or BINARY.
+ * $encoding: BASE64 (default; Base64 of raw → BINARY import), BINARY, or HEX.
+ * With xhsm.allow_hex_keys=0 use BASE64 or BINARY (not HEX).
  */
 final class XhsmSigner
 {
@@ -16,7 +16,7 @@ final class XhsmSigner
     public function __construct(
         string $privateKeyMaterial,
         string $publicKeyMaterial,
-        string $encoding = 'HEX'
+        string $encoding = 'BASE64'
     ) {
         $enc = strtoupper($encoding);
         $this->sk = self::importSk($privateKeyMaterial, $enc);
