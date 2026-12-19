@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.3.1') {
+if (xhsm_version() !== '1.3.2') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());

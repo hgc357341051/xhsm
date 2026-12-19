@@ -124,13 +124,14 @@ impl Sm2Engine for RustCryptoSm2Engine {
         let rc_mode = to_rc_mode(mode)?;
         let dk = DecryptingKey::new_with_mode(secret.to_nonzero_scalar(), rc_mode);
 
-        match mode {
-            Sm2CipherMode::Asn1 => {
-                let packed = asn1_to_xhsm_c1c3c2(ct)?;
-                decrypt_xhsm(&dk, &packed, Sm2CipherMode::C1C3C2)
-            }
+        // Match libsm public decrypt: blur Decode/Auth/format oracles on the way out.
+        // ASN.1 parse failures must go through blur too (no `?` before map_err).
+        let result = match mode {
+            Sm2CipherMode::Asn1 => asn1_to_xhsm_c1c3c2(ct)
+                .and_then(|packed| decrypt_xhsm(&dk, &packed, Sm2CipherMode::C1C3C2)),
             Sm2CipherMode::C1C3C2 | Sm2CipherMode::C1C2C3 => decrypt_xhsm(&dk, ct, mode),
-        }
+        };
+        result.map_err(Error::blur_decrypt)
     }
 }
 
@@ -358,5 +359,19 @@ mod tests {
             .decrypt_with_opts(&kp.private_key, &ct, Sm2CipherMode::C1C3C2)
             .unwrap();
         assert_eq!(out, pt);
+    }
+
+    #[test]
+    fn rustcrypto_decrypt_short_blurs_to_auth() {
+        let eng = RustCryptoSm2Engine;
+        let kp = eng.generate_keypair().unwrap();
+        let err = eng
+            .decrypt_with_opts(&kp.private_key, &[0u8; 10], Sm2CipherMode::C1C3C2)
+            .unwrap_err();
+        assert_eq!(err.kind(), crate::ErrorKind::Auth);
+        let asn1 = eng
+            .decrypt_with_opts(&kp.private_key, &[0u8; 8], Sm2CipherMode::Asn1)
+            .unwrap_err();
+        assert_eq!(asn1.kind(), crate::ErrorKind::Auth);
     }
 }

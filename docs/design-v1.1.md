@@ -1,6 +1,6 @@
 # xhsm design v1.1 — deeper redesign after 1.0.0
 
-> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14 backends) + **1.3.1** (R16 SM9, feature off).  
+> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14 backends) + **1.3.1** (R16 SM9, feature off) + **1.3.2** (post-SM9 deep-dig).  
 > **Baseline:** PHP **1.0.0** on `main` (PR #12) implements design-v1 D1–D5 / Phase C.  
 > **Constraints:** Binary-first; no Scenario revival; no fake anti-RE; opaque keys; KATs stay green.
 

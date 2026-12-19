@@ -1,4 +1,4 @@
-# Interop notes (xhsm 1.3.1)
+# Interop notes (xhsm 1.3.2)
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  

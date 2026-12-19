@@ -79,6 +79,16 @@ try {
 }
 
 try {
+    $eusk->decrypt($id, '00');
+    fail('expected SM9 short CT auth');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_AUTH) {
+        fail('SM9 short CT code=' . $e->getCode());
+    }
+    ok('SM9 short CT → ERR_AUTH');
+}
+
+try {
     $msk->extractSignUserKey('');
     fail('expected empty id reject');
 } catch (Xhsm\Exception $e) {

@@ -231,6 +231,8 @@ impl Sm9MasterPrivateKeyHandle {
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        // Deny before deprecation so allow_hex_keys=0 does not emit E_USER_DEPRECATED.
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }
@@ -332,6 +334,7 @@ impl Sm9SignMasterPublicKeyHandle {
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }
@@ -426,6 +429,7 @@ impl Sm9EncMasterPublicKeyHandle {
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }
@@ -519,6 +523,7 @@ impl Sm9UserSignPrivateKeyHandle {
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }
@@ -613,6 +618,7 @@ impl Sm9UserEncPrivateKeyHandle {
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }
