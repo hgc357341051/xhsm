@@ -8,6 +8,8 @@ Remaining vulns/bugs + prod HEX-deny path after 1.2.3. No R14/R16. Breaking if y
 
 - SM2 public key **on-curve validation at import** (off-curve / malformed → `InvalidKey`)
 - Dual-try GmSSL C1: extra short-prefix negative test (no panic / false accept)
+- ASN.1 PKE decrypt no longer re-enters GmSSL dual-try (fixed-C1 only after pack)
+- SM4-GCM decrypt mirrors encrypt size caps (CT / AAD); empty SM2 `user_id` rejected
 
 ### Added
 

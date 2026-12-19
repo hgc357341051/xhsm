@@ -266,6 +266,19 @@ mod tests {
     }
 
     #[test]
+    fn gcm_decrypt_rejects_short_and_bad_iv() {
+        let key = Sm4Key::from_hex("0123456789abcdeffedcba9876543210").unwrap();
+        let opts = Sm4Options {
+            mode: Sm4Mode::Gcm,
+            allow_insecure_ecb: false,
+        };
+        let err = decrypt(&key, &[0u8; 11], &[0u8; 16], opts, &[]).unwrap_err();
+        assert_eq!(err.kind(), crate::error::ErrorKind::InvalidParam);
+        let err = decrypt(&key, &[0u8; 12], &[0u8; 8], opts, &[]).unwrap_err();
+        assert_eq!(err.kind(), crate::error::ErrorKind::Decode);
+    }
+
+    #[test]
     fn ctr_roundtrip() {
         let key = Sm4Key::from_hex("0123456789abcdeffedcba9876543210").unwrap();
         let iv = [1u8; 16];

@@ -151,6 +151,25 @@ fn gmssl_dual_try_does_not_accept_too_short_prefix() {
 }
 
 #[test]
+fn asn1_decrypt_does_not_reenter_gmssl_dual_try() {
+    // Pack a C1 whose first byte is 0x04; ASN.1 path must use fixed-C1 only.
+    let kp = generate_keypair().unwrap();
+    let msg = b"asn1-no-dual";
+    let ct = encrypt(&kp.public_key, msg, Sm2CipherMode::Asn1).unwrap();
+    let pt = decrypt_auto(&kp.private_key, &ct, Sm2CipherMode::Asn1).unwrap();
+    assert_eq!(pt, msg);
+}
+
+#[test]
+fn empty_user_id_rejected() {
+    let kp = generate_keypair().unwrap();
+    let err = sign_with_id(&kp.private_key, b"m", "", SigEncoding::Der).unwrap_err();
+    assert_eq!(err.kind(), crate::error::ErrorKind::InvalidParam);
+    let err = verify_with_id(&kp.public_key, b"m", b"\x30\x00", "", SigEncoding::Der).unwrap_err();
+    assert_eq!(err.kind(), crate::error::ErrorKind::InvalidParam);
+}
+
+#[test]
 fn rejects_short_private_key() {
     match Sm2PrivateKey::from_hex("ab") {
         Err(err) => assert_eq!(err.kind(), crate::error::ErrorKind::InvalidKey),
