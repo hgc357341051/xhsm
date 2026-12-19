@@ -12,8 +12,8 @@ final class XhsmCrypto
     {
         $sk = Xhsm\Sm2PrivateKey::import('HEX', $skHex);
         return $sk->sign($body, [
-            'sig' => Xhsm\Sig::Der,
-            'wire' => Xhsm\Wire::Hex,
+            'sig' => Xhsm\Sig::DER,
+            'wire' => Xhsm\Wire::HEX,
         ]);
     }
 
@@ -21,8 +21,8 @@ final class XhsmCrypto
     {
         $pk = Xhsm\Sm2PublicKey::import('HEX', $pkHex);
         return $pk->verify($body, $sig, [
-            'sig' => Xhsm\Sig::Der,
-            'wire' => Xhsm\Wire::Hex,
+            'sig' => Xhsm\Sig::DER,
+            'wire' => Xhsm\Wire::HEX,
         ]);
     }
 }

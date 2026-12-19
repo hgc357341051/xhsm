@@ -99,8 +99,8 @@ if ($sm4k->decrypt($ivCbc, $ctCbc, ['mode' => Xhsm\Sm4::MODE_CBC]) !== 'payload'
 }
 ok('SM4 CBC options');
 
-$sigOpts = $sk->sign('hello', ['sig' => Xhsm\Sig::Der, 'wire' => Xhsm\Wire::Hex]);
-if (!$pk->verify('hello', $sigOpts, ['sig' => Xhsm\Sig::Der, 'wire' => Xhsm\Wire::Hex])) {
+$sigOpts = $sk->sign('hello', ['sig' => Xhsm\Sig::DER, 'wire' => Xhsm\Wire::HEX]);
+if (!$pk->verify('hello', $sigOpts, ['sig' => Xhsm\Sig::DER, 'wire' => Xhsm\Wire::HEX])) {
     fail('SM2 sig×wire options');
 }
 ok('Sig×Wire options');
