@@ -85,6 +85,26 @@ impl Sm2CipherMode {
     }
 }
 
+/// SM2 signature **s** component policy (high-s malleability).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Sm2SigPolicy {
+    /// Accept any valid `(r, s)` including high-s (0.2 verify default).
+    #[default]
+    Permissive,
+    /// Require low-s (`s <= n/2`); sign path re-rolls until low-s (SM2 is not ECDSA `n-s` malleable).
+    LowS,
+}
+
+impl Sm2SigPolicy {
+    pub fn parse(s: &str) -> Result<Self> {
+        match s.to_ascii_uppercase().as_str() {
+            "PERMISSIVE" | "LEGACY" => Ok(Self::Permissive),
+            "LOW_S" | "LOWS" | "LOW-S" => Ok(Self::LowS),
+            _ => Err(Error::invalid_param("unsupported SM2 signature policy")),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sm4Mode {
     Ecb,

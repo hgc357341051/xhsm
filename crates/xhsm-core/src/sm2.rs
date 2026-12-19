@@ -13,7 +13,7 @@ use subtle::ConstantTimeEq;
 
 use crate::asn1;
 use crate::error::{Error, Result};
-use crate::format::{SigEncoding, Sm2CipherMode};
+use crate::format::{SigEncoding, Sm2CipherMode, Sm2SigPolicy};
 use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
 
 /// Default SM2 user id (GM/T interoperable default).
@@ -69,9 +69,23 @@ fn load_pk(pk: &Sm2PublicKey) -> Result<libsm::sm2::ecc::Point> {
         .map_err(|_| Error::invalid_key("invalid SM2 public key"))
 }
 
+/// Default policy for new signatures: emit low-s to reduce malleability.
+pub const DEFAULT_SIGN_POLICY: Sm2SigPolicy = Sm2SigPolicy::LowS;
+/// Default verify policy: permissive (0.2 interop; peers may send high-s).
+pub const DEFAULT_VERIFY_POLICY: Sm2SigPolicy = Sm2SigPolicy::Permissive;
+
 /// Sign `data` with default user id. Returns DER or RAW bytes.
 pub fn sign(sk: &Sm2PrivateKey, data: &[u8], encoding: SigEncoding) -> Result<Vec<u8>> {
-    sign_with_id(sk, data, DEFAULT_USER_ID, encoding)
+    sign_with_policy(sk, data, encoding, DEFAULT_SIGN_POLICY)
+}
+
+pub fn sign_with_policy(
+    sk: &Sm2PrivateKey,
+    data: &[u8],
+    encoding: SigEncoding,
+    policy: Sm2SigPolicy,
+) -> Result<Vec<u8>> {
+    sign_with_id_and_policy(sk, data, DEFAULT_USER_ID, encoding, policy)
 }
 
 /// Sign with an explicit user id (must be non-empty UTF-8 / byte string).
@@ -81,6 +95,16 @@ pub fn sign_with_id(
     user_id: &str,
     encoding: SigEncoding,
 ) -> Result<Vec<u8>> {
+    sign_with_id_and_policy(sk, data, user_id, encoding, DEFAULT_SIGN_POLICY)
+}
+
+pub fn sign_with_id_and_policy(
+    sk: &Sm2PrivateKey,
+    data: &[u8],
+    user_id: &str,
+    encoding: SigEncoding,
+    policy: Sm2SigPolicy,
+) -> Result<Vec<u8>> {
     let ctx = SigCtx::new();
     let sk_n = load_sk(sk)?;
     let pk = ctx
@@ -89,9 +113,7 @@ pub fn sign_with_id(
     let digest = ctx
         .hash(user_id, &pk, data)
         .map_err(|_| Error::invalid_param("SM2 user id / hash failed"))?;
-    let sig = ctx
-        .sign_raw(&digest, &sk_n)
-        .map_err(|_| Error::internal("SM2 sign produced empty signature"))?;
+    let sig = sign_raw_with_policy(&ctx, &digest, &sk_n, policy)?;
     encode_signature(&sig, encoding)
 }
 
@@ -103,7 +125,17 @@ pub fn verify(
     signature: &[u8],
     encoding: SigEncoding,
 ) -> Result<bool> {
-    verify_with_id(pk, data, signature, DEFAULT_USER_ID, encoding)
+    verify_with_policy(pk, data, signature, encoding, DEFAULT_VERIFY_POLICY)
+}
+
+pub fn verify_with_policy(
+    pk: &Sm2PublicKey,
+    data: &[u8],
+    signature: &[u8],
+    encoding: SigEncoding,
+    policy: Sm2SigPolicy,
+) -> Result<bool> {
+    verify_with_id_and_policy(pk, data, signature, DEFAULT_USER_ID, encoding, policy)
 }
 
 pub fn verify_with_id(
@@ -113,9 +145,30 @@ pub fn verify_with_id(
     user_id: &str,
     encoding: SigEncoding,
 ) -> Result<bool> {
+    verify_with_id_and_policy(
+        pk,
+        data,
+        signature,
+        user_id,
+        encoding,
+        DEFAULT_VERIFY_POLICY,
+    )
+}
+
+pub fn verify_with_id_and_policy(
+    pk: &Sm2PublicKey,
+    data: &[u8],
+    signature: &[u8],
+    user_id: &str,
+    encoding: SigEncoding,
+    policy: Sm2SigPolicy,
+) -> Result<bool> {
     let ctx = SigCtx::new();
     let point = load_pk(pk)?;
     let sig = decode_signature(signature, encoding)?;
+    if policy == Sm2SigPolicy::LowS && signature_is_high_s(&sig) {
+        return Ok(false);
+    }
     let digest = ctx
         .hash(user_id, &point, data)
         .map_err(|_| Error::invalid_param("SM2 user id / hash failed"))?;
@@ -126,6 +179,35 @@ pub fn verify_with_id(
         Ok(false) => Ok(false),
         Err(_) => Ok(false),
     }
+}
+
+fn signature_is_high_s(sig: &Signature) -> bool {
+    let curve = EccCtx::new();
+    let n = curve.get_n();
+    sig.get_s() > &(n >> 1)
+}
+
+fn sign_raw_with_policy(
+    ctx: &SigCtx,
+    digest: &[u8],
+    sk_n: &BigUint,
+    policy: Sm2SigPolicy,
+) -> Result<Signature> {
+    const MAX_LOW_S_RETRIES: usize = 128;
+    for attempt in 0..MAX_LOW_S_RETRIES {
+        let sig = ctx
+            .sign_raw(digest, sk_n)
+            .map_err(|_| Error::internal("SM2 sign produced empty signature"))?;
+        if policy == Sm2SigPolicy::Permissive || !signature_is_high_s(&sig) {
+            return Ok(sig);
+        }
+        if attempt + 1 == MAX_LOW_S_RETRIES {
+            return Err(Error::internal(
+                "SM2 sign could not produce low-s signature",
+            ));
+        }
+    }
+    Err(Error::internal("SM2 sign could not produce low-s signature"))
 }
 
 fn encode_signature(sig: &Signature, encoding: SigEncoding) -> Result<Vec<u8>> {
@@ -504,5 +586,69 @@ mod tests {
         let kp = generate_keypair().unwrap();
         let err = verify(&kp.public_key, b"msg", b"\x30\x01", SigEncoding::Der).unwrap_err();
         assert_eq!(err.kind(), crate::error::ErrorKind::Decode);
+    }
+
+    #[test]
+    fn default_sign_emits_low_s() {
+        let kp = generate_keypair().unwrap();
+        for _ in 0..8 {
+            let raw = sign(&kp.private_key, b"low-s", SigEncoding::Raw).unwrap();
+            let der = asn1::raw_to_der(&raw).unwrap();
+            let sig = Signature::der_decode(&der).unwrap();
+            assert!(!signature_is_high_s(&sig));
+        }
+    }
+
+    #[test]
+    fn low_s_verify_policy_rejects_high_s_component() {
+        let kp = generate_keypair().unwrap();
+        let msg = b"policy";
+        let ctx = SigCtx::new();
+        let sk_n = load_sk(&kp.private_key).unwrap();
+        let pk_pt = load_pk(&kp.public_key).unwrap();
+        let digest = ctx.hash(DEFAULT_USER_ID, &pk_pt, msg).unwrap();
+        let mut high_raw: Option<Vec<u8>> = None;
+        for _ in 0..256 {
+            let sig = ctx.sign_raw(&digest, &sk_n).unwrap();
+            if signature_is_high_s(&sig) {
+                high_raw = Some(asn1::der_to_raw(&sig.der_encode()).unwrap());
+                break;
+            }
+        }
+        let high_raw =
+            high_raw.expect("expected high-s signature within 256 sign_raw attempts");
+        assert!(verify_with_policy(
+            &kp.public_key,
+            msg,
+            &high_raw,
+            SigEncoding::Raw,
+            Sm2SigPolicy::Permissive,
+        )
+        .unwrap());
+        assert!(!verify_with_policy(
+            &kp.public_key,
+            msg,
+            &high_raw,
+            SigEncoding::Raw,
+            Sm2SigPolicy::LowS,
+        )
+        .unwrap());
+    }
+
+    #[test]
+    fn sm2_n_minus_s_malleability_check() {
+        let kp = generate_keypair().unwrap();
+        let msg = b"check";
+        let ctx = SigCtx::new();
+        let sk_n = load_sk(&kp.private_key).unwrap();
+        let pk_pt = load_pk(&kp.public_key).unwrap();
+        let digest = ctx.hash(DEFAULT_USER_ID, &pk_pt, msg).unwrap();
+        let sig = ctx.sign_raw(&digest, &sk_n).unwrap();
+        assert!(ctx.verify_raw(&digest, &pk_pt, &sig).unwrap());
+        let curve = EccCtx::new();
+        let n = curve.get_n();
+        let alt_s = n - sig.get_s();
+        let alt = Signature::new(sig.get_r().to_bytes_be().as_slice(), &alt_s.to_bytes_be());
+        assert!(!ctx.verify_raw(&digest, &pk_pt, &alt).unwrap());
     }
 }

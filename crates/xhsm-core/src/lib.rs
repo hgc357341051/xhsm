@@ -15,5 +15,5 @@ pub mod sm3;
 pub mod sm4;
 
 pub use error::{Error, ErrorKind, Result};
-pub use format::{Format, SigEncoding, Sm2CipherMode, Sm4Mode, WireEncoding};
+pub use format::{Format, SigEncoding, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding};
 pub use keys::{Sm2PrivateKey, Sm2PublicKey, Sm4Key};

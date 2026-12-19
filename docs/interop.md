@@ -18,6 +18,7 @@ Short wire / ecosystem notes. See also `docs/migration-0.2.md`.
 | Default order | `C1C3C2` (also `C1C2C3`, `ASN1`) |
 | Signature Format | `DER_HEX` / `RAW_HEX` / `DER_BASE64` / `RAW_BASE64` |
 | Default user id | `1234567812345678` (custom via `signWithId` / `verifyWithId`) |
+| Signature **s** policy | Sign default **low-s**; verify default **permissive** (pass `Sm2::SIG_POLICY_LOW_S` to reject high-s) |
 | Public key | Uncompressed `04\|\|X\|\|Y` hex; **compressed rejected** |
 | Empty plaintext | Allowed |
 
