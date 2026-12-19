@@ -71,8 +71,8 @@ fn load_pk(pk: &Sm2PublicKey) -> Result<libsm::sm2::ecc::Point> {
 
 /// Default policy for new signatures: emit low-s to reduce malleability.
 pub const DEFAULT_SIGN_POLICY: Sm2SigPolicy = Sm2SigPolicy::LowS;
-/// Default verify policy: permissive (0.2 interop; peers may send high-s).
-pub const DEFAULT_VERIFY_POLICY: Sm2SigPolicy = Sm2SigPolicy::Permissive;
+/// Default verify policy: low-s (v1; use `Permissive` for legacy high-s peers).
+pub const DEFAULT_VERIFY_POLICY: Sm2SigPolicy = Sm2SigPolicy::LowS;
 
 /// Sign `data` with default user id. Returns DER or RAW bytes.
 pub fn sign(sk: &Sm2PrivateKey, data: &[u8], encoding: SigEncoding) -> Result<Vec<u8>> {

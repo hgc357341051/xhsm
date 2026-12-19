@@ -1,24 +1,21 @@
 <?php
-
 declare(strict_types=1);
-
-namespace App\Support;
-
-/**
- * Copy into app/Support. Bind in a provider only if you want DI —
- * the helper itself is stateless. Octane/Swoole: no process-global registry.
- */
+/** xhsm 1.0 thin helper — import keys then use opaque handles. See examples/plain-php/. */
 final class XhsmCrypto
 {
-    public static function signBody(string $body): string
+    public static function sign(string $skHex, string $body): string
     {
-        $sk = (string) config('services.xhsm.private_key_hex');
-        return \Xhsm\Sm2::sign($sk, $body, \Xhsm\Format::DER_HEX);
+        return \Xhsm\Sm2PrivateKey::import('HEX', $skHex)->sign($body, [
+            'sig' => \Xhsm\Sig::DER,
+            'wire' => \Xhsm\Wire::HEX,
+        ]);
     }
 
-    public static function verifyBody(string $body, string $sig): bool
+    public static function verify(string $pkHex, string $body, string $sig): bool
     {
-        $pk = (string) config('services.xhsm.public_key_hex');
-        return \Xhsm\Sm2::verify($pk, $body, $sig, \Xhsm\Format::DER_HEX);
+        return \Xhsm\Sm2PublicKey::import('HEX', $pkHex)->verify($body, $sig, [
+            'sig' => \Xhsm\Sig::DER,
+            'wire' => \Xhsm\Wire::HEX,
+        ]);
     }
 }

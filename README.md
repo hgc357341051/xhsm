@@ -1,10 +1,8 @@
 # xhsm
 
-Rust + [ext-php-rs](https://github.com/phper-framework/ext-php-rs) PHP extension for **SM2 / SM3 / SM4** (pure Rust; no runtime link to system OpenSSL).
+Rust + [ext-php-rs](https://github.com/davidcole1340/ext-php-rs) PHP extension for **SM2 / SM3 / SM4** (pure Rust; no runtime link to system OpenSSL).
 
-**Version 0.2** is a breaking redesign: Binary-first API, deleted `Signature` / `Scenario`, SM9 off by default. See [`docs/migration-0.2.md`](docs/migration-0.2.md).
-
-**v1 direction (design review):** key-centric opaque handles, orthogonal Sig×Wire, Profile as first-class config — [`docs/design-v1.md`](docs/design-v1.md).
+**Version 1.0** is key-centric: opaque key handles, orthogonal `Sig` × `Wire`, Profile schema validation, verify default **LowS**. See [`docs/migration-v1.md`](docs/migration-v1.md) and [`docs/design-v1.md`](docs/design-v1.md).
 
 ## Requirements
 
@@ -21,7 +19,7 @@ cargo build -p xhsm --release
 
 ```bash
 php -d extension=./target/release/libxhsm.so -r 'echo xhsm_version();'
-# 0.2.7
+# 1.0.0
 ```
 
 Workspace crates:
@@ -31,63 +29,52 @@ Workspace crates:
 | `xhsm-core` | Pure Rust primitives (`cargo test -p xhsm-core`) |
 | `xhsm` (`crates/xhsm-php`) | Thin PHP cdylib |
 
-Cargo features (default **off**): `sm9`, `ecb`. `sm4-gcm` is a no-op alias (GCM is always built).
+Cargo features (default **off**): `sm9`, `ecb`. `sm4-gcm` is a no-op alias (GCM is always built; hand-rolled + KAT-locked).
 
-## Quick start (Binary-first)
+## Quick start (key-centric)
 
 ```php
 <?php
 $pair = Xhsm\Sm2::generateKeyPair();
-$sk = $pair['private_key']; // hex
-$pk = $pair['public_key'];  // hex with 04
+$sk = $pair->getPrivateKey();
+$pk = $pair->getPublicKey();
 
-$sig = Xhsm\Sm2::sign($sk, 'hello', Xhsm\Format::DER_HEX);
-$ok  = Xhsm\Sm2::verify($pk, 'hello', $sig, Xhsm\Format::DER_HEX);
+$sig = $sk->sign('hello'); // default Sig::DER × Wire::HEX, LowS
+$ok  = $pk->verify('hello', $sig);
 
-$ct = Xhsm\Sm2::encrypt($pk, "\x00binary"); // binary in → hex ct
-$pt = Xhsm\Sm2::decrypt($sk, $ct);          // → binary out
+$ct = $pk->encrypt("\x00binary");
+$pt = $sk->decrypt($ct);
 
 echo Xhsm\Sm3::hash('abc');
 
-$iv = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_CBC);
-$ct = Xhsm\Sm4::encrypt($keyHex, $iv, 'payload', Xhsm\Sm4::MODE_CBC);
-$pt = Xhsm\Sm4::decrypt($keyHex, $iv, $ct, Xhsm\Sm4::MODE_CBC);
+$key = Xhsm\Sm4Key::import('HEX', $keyHex);
+$iv  = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM);
+$ct  = $key->encrypt($iv, 'payload');           // default GCM
+$pt  = $key->decrypt($iv, $ct);
 ```
 
-IDE stubs: [`stubs/xhsm.php`](stubs/xhsm.php) (`Sm4::MODE_*`, `Sm2::CIPHER_*`, `@throws`).
+IDE stubs: [`stubs/xhsm.php`](stubs/xhsm.php).
 
-## Public API (0.2.x)
+## Public API (1.0)
 
-`Xhsm\Sm2`, `Xhsm\Sm3`, `Xhsm\Sm4`, `Xhsm\Format`, `Xhsm\Codec`, `Xhsm\Exception`, `xhsm_version()`.
+`Xhsm\Sm2` (constants + `generateKeyPair`), `Sm2KeyPair`, `Sm2PrivateKey`, `Sm2PublicKey`, `Sm4Key`, `Sm3`, `Sm3Hasher`, `Sm4` (constants + `generateIv`/`nonce`), `Sig`, `Wire`, `Profile`, `Codec`, `Exception`, `xhsm_version()`.
 
-**Not registered:** `Signature`, `Scenario\*`, default `Sm9`.
+**Removed:** static hex `Sm2::sign` / `Sm4::encrypt`, `Format::*`, Scenario / Signature.
 
 | Contract | Rule |
 | --- | --- |
 | Business data | PHP binary strings |
-| Keys / IV | hex |
-| Ciphertext / sig / digest | hex (or Format Base64) |
+| Key import | `import('HEX', …)` / `fromHex` → opaque handle |
+| Ciphertext / sig / digest | Wire encoding (default hex) |
 | Decrypt | binary |
+| Verify fail | `false`; auth fail → `ERR_AUTH` |
 
-SM4-ECB requires `allowInsecureEcb=true`. Auth failures use `Exception::ERR_AUTH`.
+SM4-ECB requires `allowInsecureEcb=true` in options / Profile.
 
 ## Frameworks
 
-No official Laravel / Symfony / Yii / Hyperf / **webman** / ThinkPHP Composer SDK. Call the extension directly; thin helpers under [`examples/`](examples/). The old `php/` (`xhsm/thinkphp`) package is removed.
-
-xhsm is **not** a drop-in for `openssl` / `sodium` for Chinese algorithms.
+No official Laravel / Symfony / Yii / Hyperf / **webman** / ThinkPHP Composer SDK. Call the extension directly; thin helpers under [`examples/`](examples/).
 
 ## CI
 
 - **PR / main:** [`.github/workflows/pr.yml`](.github/workflows/pr.yml) — `cargo test`/`fmt`/`clippy` + Linux PHP **8.1–8.4** smoke
-- **Tags `v*`:** full multi-OS release build ([`build-rust.yml`](.github/workflows/build-rust.yml))
-
-## Docs
-
-- [Migration 0.2](docs/migration-0.2.md)
-- [Interop](docs/interop.md)
-- [Threat model](docs/threat-model.md)
-
-## License
-
-MIT — see [LICENSE](LICENSE).

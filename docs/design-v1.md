@@ -1,6 +1,6 @@
 # xhsm v1 破坏性重构设计
 
-> **状态：** 设计评审稿（基于 main `0.2.7`）  
+> **状态：** D1–D5 已拍板；实现见 PHP **1.0.0**（本文件保留为权威设计）  
 > **任务：** XHS-7  
 > **目标：** 一次砍到正确形状 —— 更简单、更安全、更可组合；不为兼容保留第二套心智。
 
@@ -191,19 +191,17 @@ $ct  = $key->encrypt($iv, $jsonBinary, [
 
 ---
 
-## 8. 待拍板（产品决策）
+## 8. 产品决策（已拍板）
 
-实施 Phase C 前需要明确：
-
-| # | 决策 | 建议 | 备选 |
+| # | 决策 | 结论 | 日期 |
 |---|------|------|------|
-| D1 | 删除全部静态 hex API？ | **是**（干净） | `legacy-hex` Cargo/PHP feature 默认关 |
-| D2 | verify 默认改为 LowS？ | **是**（安全） | 默认仍 permissive，Profile 显式 LowS |
-| D3 | SM4-GCM 引擎 | **保持自研 + KAT**（稳） | CI 换 `sm4-gcm` crate（待 edition/zeroize 解决） |
-| D4 | Options 形态 | **仅关联数组**（贴近 PHP） | 强类型 `SignOptions` 类 |
-| D5 | Profile 是否进 cdylib | **`fromArray` 校验进扩展**；env 胶水留 examples | 全部用户态 |
+| D1 | 删除全部静态 hex API？ | **是** | 2026-12-19 |
+| D2 | verify 默认改为 LowS？ | **是** | 2026-12-19 |
+| D3 | SM4-GCM 引擎 | **保持自研 + KAT** | 2026-12-19 |
+| D4 | Options 形态 | **仅关联数组** | 2026-12-19 |
+| D5 | Profile | **`fromArray` 进扩展**；env 胶水留 examples | 2026-12-19 |
 
-**建议下一实现步：** Phase A（无 API 破坏）可立即开干；Phase C 等 D1–D2 拍板后再动版本号。
+实施：Phase A（文档/examples）+ Phase B（core 正交枚举）+ Phase C（PHP 1.0.0）按 `docs/migration-v1.md` 推进。
 
 ---
 

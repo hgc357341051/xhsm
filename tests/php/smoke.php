@@ -1,6 +1,6 @@
 <?php
 /**
- * Minimal 0.2 smoke test. Load with:
+ * Minimal 1.0 smoke test. Load with:
  *   php -d extension=./target/debug/libxhsm.so tests/php/smoke.php
  * Never prints private keys.
  */
@@ -20,53 +20,48 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '0.2.7') {
+if (xhsm_version() !== '1.0.0') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
 
-if (class_exists('Xhsm\\Signature') || class_exists('Xhsm\\Scenario\\Finance') || class_exists('Xhsm\\Sm9')) {
+if (class_exists('Xhsm\\Signature') || class_exists('Xhsm\\Scenario\\Finance') || class_exists('Xhsm\\Sm9') || class_exists('Xhsm\\Format')) {
     fail('deleted classes still registered');
 }
-ok('Signature/Scenario/Sm9 absent');
+ok('Signature/Scenario/Sm9/Format absent');
+
+if (!method_exists('Xhsm\\Sm2', 'generateKeyPair') || method_exists('Xhsm\\Sm2', 'sign')) {
+    fail('Sm2 static surface wrong (expect generateKeyPair only for crypto)');
+}
+ok('Sm2 key-centric surface');
 
 $pair = Xhsm\Sm2::generateKeyPair();
-$sk = $pair['private_key'];
-$pk = $pair['public_key'];
-if (strlen($sk) !== 64 || strlen($pk) !== 130) {
-    fail('key lengths');
+$sk = $pair->getPrivateKey();
+$pk = $pair->getPublicKey();
+if ((string) $sk !== '[xhsm: redacted]') {
+    fail('private key handle should redact __toString');
 }
 
-$sig = Xhsm\Sm2::sign($sk, 'hello', Xhsm\Format::DER_HEX);
-if (!Xhsm\Sm2::verify($pk, 'hello', $sig, Xhsm\Format::DER_HEX)) {
-    fail('DER_HEX verify');
+$sig = $sk->sign('hello');
+if (!$pk->verify('hello', $sig)) {
+    fail('default Der+Hex sign/verify');
 }
-if (Xhsm\Sm2::verify($pk, 'hello!', $sig, Xhsm\Format::DER_HEX) !== false) {
+if ($pk->verify('hello!', $sig) !== false) {
     fail('bad message should verify false (not throw)');
 }
 ok('SM2 sign/verify');
 
-if (Xhsm\Sm4::MODE_GCM !== 'GCM' || Xhsm\Sm2::CIPHER_C1C3C2 !== 'C1C3C2') {
-    fail('mode/cipher class constants missing');
-}
-if (Xhsm\Format::DER_BASE64 !== 'DER_BASE64' || Xhsm\Format::RAW_BASE64 !== 'RAW_BASE64') {
-    fail('Format BASE64 constants mangled');
-}
-ok('Sm4/Sm2/Format mode constants');
-
-$ct = Xhsm\Sm2::encrypt($pk, "\x00bin");
-$pt = Xhsm\Sm2::decrypt($sk, $ct);
+$ct = $pk->encrypt("\x00bin");
+$pt = $sk->decrypt($ct);
 if ($pt !== "\x00bin") {
     fail('SM2 leading-zero plaintext');
 }
 ok('SM2 encrypt/decrypt preserves leading zero');
 
 try {
-    $bad = $ct;
-    // Flip a C3 byte (offset 70 in C1C3C2).
-    $raw = hex2bin($bad);
+    $raw = hex2bin($ct);
     $raw[70] = $raw[70] ^ "\x01";
-    Xhsm\Sm2::decrypt($sk, bin2hex($raw));
+    $sk->decrypt(bin2hex($raw));
     fail('expected C3 auth error');
 } catch (Xhsm\Exception $e) {
     if ($e->getCode() !== Xhsm\Exception::ERR_AUTH) {
@@ -88,50 +83,43 @@ if ($h->digest() !== Xhsm\Sm3::hash('abc')) {
 }
 ok('Sm3Hasher incremental');
 
-$key = '0123456789abcdeffedcba9876543210';
-$iv = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_CBC);
-$ct4 = Xhsm\Sm4::encrypt($key, $iv, 'payload', Xhsm\Sm4::MODE_CBC);
-if (Xhsm\Sm4::decrypt($key, $iv, $ct4, Xhsm\Sm4::MODE_CBC) !== 'payload') {
-    fail('SM4 CBC roundtrip');
+$keyHex = '0123456789abcdeffedcba9876543210';
+$sm4k = Xhsm\Sm4Key::import('HEX', $keyHex);
+$iv = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM);
+$ct4 = $sm4k->encrypt($iv, 'payload');
+if ($sm4k->decrypt($iv, $ct4) !== 'payload') {
+    fail('SM4 GCM default options roundtrip');
 }
-ok('SM4 CBC');
+ok('SM4 GCM via handle');
 
-$handles = Xhsm\Sm2::generateKeyPairHandles();
-$hsk = $handles->getPrivateKey();
-$hpk = $handles->getPublicKey();
-if ((string) $hsk !== '[xhsm: redacted]') {
-    fail('private key handle should redact __toString');
+$ivCbc = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_CBC);
+$ctCbc = $sm4k->encrypt($ivCbc, 'payload', ['mode' => Xhsm\Sm4::MODE_CBC]);
+if ($sm4k->decrypt($ivCbc, $ctCbc, ['mode' => Xhsm\Sm4::MODE_CBC]) !== 'payload') {
+    fail('SM4 CBC options');
 }
-$hsig = $hsk->sign('handle-test');
-if (!$hpk->verify('handle-test', $hsig)) {
-    fail('opaque key sign/verify');
-}
-$sm4k = Xhsm\Sm4Key::fromHex($key);
-$giv = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_GCM);
-$hct = $sm4k->encrypt($giv, 'gcm-payload', Xhsm\Sm4::MODE_GCM);
-if ($sm4k->decrypt($giv, $hct, Xhsm\Sm4::MODE_GCM) !== 'gcm-payload') {
-    fail('Sm4Key handle GCM');
-}
-ok('opaque key handles');
+ok('SM4 CBC options');
 
-$ctOpts = Xhsm\Sm4::encryptWithOptions($key, $iv, 'payload', ['mode' => Xhsm\Sm4::MODE_CBC]);
-if (Xhsm\Sm4::decryptWithOptions($key, $iv, $ctOpts, ['mode' => Xhsm\Sm4::MODE_CBC]) !== 'payload') {
-    fail('SM4 options array');
+$sigOpts = $sk->sign('hello', ['sig' => Xhsm\Sig::DER, 'wire' => Xhsm\Wire::HEX]);
+if (!$pk->verify('hello', $sigOpts, ['sig' => Xhsm\Sig::DER, 'wire' => Xhsm\Wire::HEX])) {
+    fail('SM2 sig×wire options');
 }
-$sigOpts = Xhsm\Sm2::signWithOptions($sk, 'hello', ['fmt' => Xhsm\Format::DER_HEX]);
-if (!Xhsm\Sm2::verifyWithOptions($pk, 'hello', $sigOpts, ['fmt' => Xhsm\Format::DER_HEX])) {
-    fail('SM2 options array');
+ok('Sig×Wire options');
+
+$prof = Xhsm\Profile::fromArray([
+    'alg' => 'sm4',
+    'mode' => 'GCM',
+    'key_env' => 'XHSM_API_KEY',
+]);
+if (strpos((string) $prof, 'sm4') === false) {
+    fail('Profile::fromArray');
 }
-ok('Options arrays');
+ok('Profile::fromArray');
 
 try {
-    Xhsm\Sm4::encrypt($key, '', 'x', 'ECB');
-    fail('ECB should require allowInsecureEcb');
+    Xhsm\Profile::fromArray(['alg' => 'sm4', 'mode' => 'ECB']);
+    fail('ECB profile should require allowInsecureEcb');
 } catch (Xhsm\Exception $e) {
-    if ($e->getCode() !== Xhsm\Exception::ERR_INVALID_PARAM) {
-        fail('ECB policy code=' . $e->getCode());
-    }
-    ok('SM4 ECB rejected by default');
+    ok('Profile rejects insecure ECB');
 }
 
 echo "ALL PASSED\n";

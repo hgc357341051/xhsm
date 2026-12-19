@@ -1,4 +1,4 @@
-# Interop notes (xhsm 0.2)
+# Interop notes (xhsm 1.0)
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-0.2.md`](./migration-0.2.md). Threat model: [`threat-model.md`](./threat-model.md).
@@ -38,10 +38,10 @@ Do **not** `bin2hex` business data before `Sm2::encrypt` / `Sm3::hash`.
 | --- | --- |
 | C1 | **64 bytes** `X\|\|Y`, **no** `04` prefix |
 | Default order | `C1C3C2` (also `C1C2C3`, `ASN1`) |
-| Signature `Format` | `DER_HEX` / `RAW_HEX` / `DER_BASE64` / `RAW_BASE64` |
+| Signature options | `sig` = `DER`\|`RAW`, `wire` = `HEX`\|`BASE64` (legacy combined `fmt` still accepted) |
 | JS verify format | `der-hex` / `raw-hex` / `der-base64` / `raw-base64` |
-| Default user id | `1234567812345678` (`signWithId` / `verifyWithId` for custom) |
-| Signature **s** policy | Sign default **low-s**; verify default **permissive** (pass `Sm2::SIG_POLICY_LOW_S` to reject high-s) |
+| Default user id | `1234567812345678` (options key `userId`) |
+| Signature **s** policy | Sign **and** verify default **low-s**; pass `policy => PERMISSIVE` for legacy high-s peers |
 | Public key | Uncompressed `04\|\|X\|\|Y` hex; **compressed rejected** |
 | Empty plaintext | Allowed |
 | Integrity | C3 checked → `Exception::ERR_AUTH` on tamper |
@@ -50,12 +50,12 @@ Do **not** `bin2hex` business data before `Sm2::encrypt` / `Sm3::hash`.
 
 ### Format map (old Scenario / Signature)
 
-| Old | PHP | JS (`xhsm-verify`) |
+| Old | PHP options | JS (`xhsm-verify`) |
 | --- | --- | --- |
-| s2 / Finance / Government | `Format::DER_HEX` | `der-hex` |
-| s3 / Payment / Uniapp | `Format::RAW_HEX` | `raw-hex` |
-| s4 / MiniProgram | `Format::DER_BASE64` | `der-base64` |
-| Web | `Format::RAW_BASE64` | `raw-base64` |
+| s2 / Finance / Government | `sig=DER, wire=HEX` | `der-hex` |
+| s3 / Payment / Uniapp | `sig=RAW, wire=HEX` | `raw-hex` |
+| s4 / MiniProgram | `sig=DER, wire=BASE64` | `der-base64` |
+| Web | `sig=RAW, wire=BASE64` | `raw-base64` |
 
 ---
 

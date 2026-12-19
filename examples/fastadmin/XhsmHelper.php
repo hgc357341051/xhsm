@@ -5,17 +5,9 @@ declare(strict_types=1);
 namespace app\common;
 
 /**
- * FastAdmin / ThinkPHP5 thin helper (example-level only).
+ * FastAdmin / ThinkPHP5 thin helper for xhsm 1.0 (example-level only).
  *
- * Usage:
- *   XhsmHelper::encryptBody('api_body_gcm', $jsonBinary);
- *   XhsmHelper::decryptBody('api_body_gcm', $ivHex, $ctHex);
- *   XhsmHelper::sign('payment_raw_hex', $bodyBinary);
- *   XhsmHelper::verify('miniprogram_der_b64', $bodyBinary, $sig);
- *   XhsmHelper::encryptField('sm2_field', $plainBinary);
- *
- * Requires: ext-xhsm ≥ 0.2, config from application/extra/xhsm.php
- * (or pass $config array). No Packagist SDK; no Scenario classes.
+ * Requires: ext-xhsm ≥ 1.0, config from application/extra/xhsm.php
  */
 final class XhsmHelper
 {
@@ -30,7 +22,19 @@ final class XhsmHelper
         if (!isset($profiles[$name]) || !is_array($profiles[$name])) {
             throw new \InvalidArgumentException("xhsm profile not found: {$name}");
         }
+        // Validate schema via extension (D5).
+        \Xhsm\Profile::fromArray($profiles[$name] + ['alg' => self::inferAlg($profiles[$name])]);
         return $profiles[$name] + ['_name' => $name];
+    }
+
+    private static function inferAlg(array $p): string
+    {
+        return match ((string) ($p['kind'] ?? '')) {
+            'sm4' => 'sm4',
+            'sm2_sign' => 'sm2_sign',
+            'sm2_pke' => 'sm2_pke',
+            default => throw new \InvalidArgumentException('profile missing kind'),
+        };
     }
 
     private static function envKey(array $p, string $field): string
@@ -46,10 +50,6 @@ final class XhsmHelper
         return $v;
     }
 
-    /**
-     * SM4-GCM (or CBC): returns ['iv' => hex, 'ct' => hex].
-     * $plain = business binary (e.g. json_encode result as string bytes).
-     */
     public static function encryptBody(string $profile, string $plain, ?array $config = null): array
     {
         $p = self::profile($profile, $config);
@@ -57,14 +57,16 @@ final class XhsmHelper
             throw new \InvalidArgumentException('encryptBody needs kind=sm4');
         }
         $mode = (string) ($p['mode'] ?? 'GCM');
-        $key = self::envKey($p, 'key_env');
-        $iv = \Xhsm\Sm4::generateIv($mode);
+        $key = \Xhsm\Sm4Key::import('HEX', self::envKey($p, 'key_env'));
+        $iv = \Xhsm\Sm4::nonce($mode);
         $aad = (string) ($p['aad'] ?? '');
-        $ct = \Xhsm\Sm4::encrypt($key, $iv, $plain, $mode, $aad === '' ? null : $aad);
+        $ct = $key->encrypt($iv, $plain, [
+            'mode' => $mode,
+            'aad' => $aad,
+        ]);
         return ['iv' => $iv, 'ct' => $ct, 'alg' => 'SM4-' . $mode];
     }
 
-    /** @return string binary plaintext */
     public static function decryptBody(string $profile, string $ivHex, string $ctHex, ?array $config = null): string
     {
         $p = self::profile($profile, $config);
@@ -72,9 +74,12 @@ final class XhsmHelper
             throw new \InvalidArgumentException('decryptBody needs kind=sm4');
         }
         $mode = (string) ($p['mode'] ?? 'GCM');
-        $key = self::envKey($p, 'key_env');
+        $key = \Xhsm\Sm4Key::import('HEX', self::envKey($p, 'key_env'));
         $aad = (string) ($p['aad'] ?? '');
-        return \Xhsm\Sm4::decrypt($key, $ivHex, $ctHex, $mode, $aad === '' ? null : $aad);
+        return $key->decrypt($ivHex, $ctHex, [
+            'mode' => $mode,
+            'aad' => $aad,
+        ]);
     }
 
     public static function sign(string $profile, string $body, ?array $config = null): string
@@ -83,13 +88,9 @@ final class XhsmHelper
         if (($p['kind'] ?? '') !== 'sm2_sign') {
             throw new \InvalidArgumentException('sign needs kind=sm2_sign');
         }
-        $sk = self::envKey($p, 'sk_env');
-        $fmt = (string) ($p['format'] ?? \Xhsm\Format::DER_HEX);
-        $uid = (string) ($p['user_id'] ?? '1234567812345678');
-        if ($uid === '1234567812345678') {
-            return \Xhsm\Sm2::sign($sk, $body, $fmt);
-        }
-        return \Xhsm\Sm2::signWithId($sk, $body, $uid, $fmt);
+        $sk = \Xhsm\Sm2PrivateKey::import('HEX', self::envKey($p, 'sk_env'));
+        $opts = self::signOpts($p);
+        return $sk->sign($body, $opts);
     }
 
     public static function verify(string $profile, string $body, string $sig, ?array $config = null): bool
@@ -98,36 +99,49 @@ final class XhsmHelper
         if (($p['kind'] ?? '') !== 'sm2_sign') {
             throw new \InvalidArgumentException('verify needs kind=sm2_sign');
         }
-        $pk = self::envKey($p, 'pk_env');
-        $fmt = (string) ($p['format'] ?? \Xhsm\Format::DER_HEX);
-        $uid = (string) ($p['user_id'] ?? '1234567812345678');
-        if ($uid === '1234567812345678') {
-            return \Xhsm\Sm2::verify($pk, $body, $sig, $fmt);
-        }
-        return \Xhsm\Sm2::verifyWithId($pk, $body, $sig, $uid, $fmt);
+        $pk = \Xhsm\Sm2PublicKey::import('HEX', self::envKey($p, 'pk_env'));
+        return $pk->verify($body, $sig, self::signOpts($p));
     }
 
-    /** SM2-PKE field encrypt → ciphertext hex. Peer must accept C1 without 0x04. */
     public static function encryptField(string $profile, string $plain, ?array $config = null): string
     {
         $p = self::profile($profile, $config);
         if (($p['kind'] ?? '') !== 'sm2_pke') {
             throw new \InvalidArgumentException('encryptField needs kind=sm2_pke');
         }
-        $pk = self::envKey($p, 'pk_env');
+        $pk = \Xhsm\Sm2PublicKey::import('HEX', self::envKey($p, 'pk_env'));
         $mode = (string) ($p['mode'] ?? 'C1C3C2');
-        return \Xhsm\Sm2::encrypt($pk, $plain, $mode);
+        return $pk->encrypt($plain, ['mode' => $mode]);
     }
 
-    /** @return string binary plaintext */
     public static function decryptField(string $profile, string $ctHex, ?array $config = null): string
     {
         $p = self::profile($profile, $config);
         if (($p['kind'] ?? '') !== 'sm2_pke') {
             throw new \InvalidArgumentException('decryptField needs kind=sm2_pke');
         }
-        $sk = self::envKey($p, 'sk_env');
+        $sk = \Xhsm\Sm2PrivateKey::import('HEX', self::envKey($p, 'sk_env'));
         $mode = (string) ($p['mode'] ?? 'C1C3C2');
-        return \Xhsm\Sm2::decrypt($sk, $ctHex, $mode);
+        return $sk->decrypt($ctHex, ['mode' => $mode]);
+    }
+
+    /** @return array<string,mixed> */
+    private static function signOpts(array $p): array
+    {
+        $fmt = (string) ($p['format'] ?? '');
+        $opts = [];
+        if ($fmt !== '') {
+            $opts['fmt'] = $fmt; // legacy combined token still accepted in options
+        } else {
+            $opts['sig'] = (string) ($p['sig'] ?? 'DER');
+            $opts['wire'] = (string) ($p['wire'] ?? 'HEX');
+        }
+        if (isset($p['user_id'])) {
+            $opts['userId'] = (string) $p['user_id'];
+        }
+        if (isset($p['policy'])) {
+            $opts['policy'] = (string) $p['policy'];
+        }
+        return $opts;
     }
 }
