@@ -49,8 +49,7 @@ impl Profile {
 
     /// String field value, or `null` if missing / not a string.
     pub fn get(&self, key: String) -> Option<String> {
-        self.index_of(&key)
-            .and_then(|i| self.field_strs[i].clone())
+        self.index_of(&key).and_then(|i| self.field_strs[i].clone())
     }
 
     /// Bool field value, or `null` if missing / not a bool.

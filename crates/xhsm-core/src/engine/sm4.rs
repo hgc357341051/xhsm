@@ -32,12 +32,7 @@ pub trait Sm4Engine {
     }
 
     /// Incremental GCM encrypt (AAD fixed at open); decrypt stays one-shot.
-    fn gcm_encrypt_stream(
-        &self,
-        key: &Sm4Key,
-        iv: &[u8],
-        aad: &[u8],
-    ) -> Result<GcmEncryptStream> {
+    fn gcm_encrypt_stream(&self, key: &Sm4Key, iv: &[u8], aad: &[u8]) -> Result<GcmEncryptStream> {
         sm4::gcm_encrypt_stream(key, iv, aad)
     }
 }

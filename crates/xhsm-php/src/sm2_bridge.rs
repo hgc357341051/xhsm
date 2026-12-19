@@ -114,10 +114,7 @@ pub fn sign_many_with_sk(
         let user_id = parsed.user_id.as_deref().unwrap_or(sm2::DEFAULT_USER_ID);
         let raw = sm2::sign_many_with_id(sk, &msgs, user_id, encoding, parsed.sig_policy)
             .map_err(map_err)?;
-        Ok(raw
-            .into_iter()
-            .map(|sig| encode_wire(&sig, wire))
-            .collect())
+        Ok(raw.into_iter().map(|sig| encode_wire(&sig, wire)).collect())
     })
 }
 
