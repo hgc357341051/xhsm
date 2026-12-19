@@ -1,7 +1,7 @@
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
 use xhsm_core::codec;
-use xhsm_core::format::{Format as CoreFormat, Sm2CipherMode};
+use xhsm_core::format::{Format as CoreFormat, Sm2CipherMode, Sm2SigPolicy};
 use xhsm_core::keys::{Sm2PrivateKey, Sm2PublicKey};
 use xhsm_core::sm2;
 
@@ -21,6 +21,11 @@ impl Sm2 {
     pub const CIPHER_C1C2C3: &str = "C1C2C3";
     #[php(name = "CIPHER_ASN1")]
     pub const CIPHER_ASN1: &str = "ASN1";
+
+    #[php(name = "SIG_POLICY_PERMISSIVE")]
+    pub const SIG_POLICY_PERMISSIVE: &str = "PERMISSIVE";
+    #[php(name = "SIG_POLICY_LOW_S")]
+    pub const SIG_POLICY_LOW_S: &str = "LOW_S";
 
     /// Generate key pair. Keys returned as hex (`private_key`, `public_key` with `04`).
     #[php(name = "generateKeyPair")]
@@ -68,34 +73,42 @@ impl Sm2 {
     }
 
     /// Sign binary `$data`. `$fmt` is a Format constant (default DER_HEX).
+    /// Default `$sigPolicy` is low-s (normalizes **s**); use `SIG_POLICY_PERMISSIVE` for legacy wire.
     #[php(optional = fmt)]
     pub fn sign(
         private_key: String,
         data: String,
         fmt: Option<String>,
+        sig_policy: Option<String>,
     ) -> Result<String, PhpException> {
         guard(|| {
             let sk = Sm2PrivateKey::from_hex(&private_key).map_err(map_err)?;
             let format = CoreFormat::parse(fmt.as_deref().unwrap_or("DER_HEX")).map_err(map_err)?;
-            let sig = sm2::sign(&sk, data.as_bytes(), format.sig_encoding()).map_err(map_err)?;
+            let policy = parse_sign_policy(sig_policy.as_deref()).map_err(map_err)?;
+            let sig = sm2::sign_with_policy(&sk, data.as_bytes(), format.sig_encoding(), policy)
+                .map_err(map_err)?;
             Ok(encode_wire(&sig, format))
         })
     }
 
     /// Verify. `$data` is binary; `$signature` matches `$fmt` encoding.
     /// Returns `false` for invalid signatures; throws only on unparseable input / bad keys.
+    /// Default `$sigPolicy` is permissive; pass `SIG_POLICY_LOW_S` to reject high-s malleants.
     #[php(optional = fmt)]
     pub fn verify(
         public_key: String,
         data: String,
         signature: String,
         fmt: Option<String>,
+        sig_policy: Option<String>,
     ) -> Result<bool, PhpException> {
         guard(|| {
             let pk = Sm2PublicKey::from_hex(&public_key).map_err(map_err)?;
             let format = CoreFormat::parse(fmt.as_deref().unwrap_or("DER_HEX")).map_err(map_err)?;
             let sig = decode_wire(&signature, format).map_err(map_err)?;
-            sm2::verify(&pk, data.as_bytes(), &sig, format.sig_encoding()).map_err(map_err)
+            let policy = parse_verify_policy(sig_policy.as_deref()).map_err(map_err)?;
+            sm2::verify_with_policy(&pk, data.as_bytes(), &sig, format.sig_encoding(), policy)
+                .map_err(map_err)
         })
     }
 
@@ -107,12 +120,20 @@ impl Sm2 {
         data: String,
         user_id: String,
         fmt: Option<String>,
+        sig_policy: Option<String>,
     ) -> Result<String, PhpException> {
         guard(|| {
             let sk = Sm2PrivateKey::from_hex(&private_key).map_err(map_err)?;
             let format = CoreFormat::parse(fmt.as_deref().unwrap_or("DER_HEX")).map_err(map_err)?;
-            let sig = sm2::sign_with_id(&sk, data.as_bytes(), &user_id, format.sig_encoding())
-                .map_err(map_err)?;
+            let policy = parse_sign_policy(sig_policy.as_deref()).map_err(map_err)?;
+            let sig = sm2::sign_with_id_and_policy(
+                &sk,
+                data.as_bytes(),
+                &user_id,
+                format.sig_encoding(),
+                policy,
+            )
+            .map_err(map_err)?;
             Ok(encode_wire(&sig, format))
         })
     }
@@ -125,14 +146,37 @@ impl Sm2 {
         signature: String,
         user_id: String,
         fmt: Option<String>,
+        sig_policy: Option<String>,
     ) -> Result<bool, PhpException> {
         guard(|| {
             let pk = Sm2PublicKey::from_hex(&public_key).map_err(map_err)?;
             let format = CoreFormat::parse(fmt.as_deref().unwrap_or("DER_HEX")).map_err(map_err)?;
             let sig = decode_wire(&signature, format).map_err(map_err)?;
-            sm2::verify_with_id(&pk, data.as_bytes(), &sig, &user_id, format.sig_encoding())
-                .map_err(map_err)
+            let policy = parse_verify_policy(sig_policy.as_deref()).map_err(map_err)?;
+            sm2::verify_with_id_and_policy(
+                &pk,
+                data.as_bytes(),
+                &sig,
+                &user_id,
+                format.sig_encoding(),
+                policy,
+            )
+            .map_err(map_err)
         })
+    }
+}
+
+fn parse_sign_policy(s: Option<&str>) -> xhsm_core::Result<Sm2SigPolicy> {
+    match s {
+        None => Ok(sm2::DEFAULT_SIGN_POLICY),
+        Some(v) => Sm2SigPolicy::parse(v),
+    }
+}
+
+fn parse_verify_policy(s: Option<&str>) -> xhsm_core::Result<Sm2SigPolicy> {
+    match s {
+        None => Ok(sm2::DEFAULT_VERIFY_POLICY),
+        Some(v) => Sm2SigPolicy::parse(v),
     }
 }
 

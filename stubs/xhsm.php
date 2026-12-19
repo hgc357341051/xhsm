@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 0.2.2 (Binary-first).
+ * IDE stubs for xhsm 0.2.3 (Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -62,6 +62,11 @@ namespace Xhsm {
         public const CIPHER_C1C2C3 = 'C1C2C3';
         public const CIPHER_ASN1 = 'ASN1';
 
+        /** Accept high-s signatures on verify (default). */
+        public const SIG_POLICY_PERMISSIVE = 'PERMISSIVE';
+        /** Reject high-s on verify; sign path re-rolls until low-s (default for sign). */
+        public const SIG_POLICY_LOW_S = 'LOW_S';
+
         /**
          * @return array{private_key: string, public_key: string} hex keys (public has 04 prefix)
          * @throws Exception
@@ -89,7 +94,7 @@ namespace Xhsm {
          * @return string signature in wire encoding of $fmt
          * @throws Exception
          */
-        public static function sign(string $privateKeyHex, string $data, ?string $fmt = Format::DER_HEX): string {}
+        public static function sign(string $privateKeyHex, string $data, ?string $fmt = Format::DER_HEX, ?string $sigPolicy = self::SIG_POLICY_LOW_S): string {}
 
         /**
          * Invalid signature → false. Unparseable signature / bad key → Exception.
@@ -97,17 +102,17 @@ namespace Xhsm {
          * @param string $data binary message
          * @throws Exception
          */
-        public static function verify(string $publicKeyHex, string $data, string $signature, ?string $fmt = Format::DER_HEX): bool {}
+        public static function verify(string $publicKeyHex, string $data, string $signature, ?string $fmt = Format::DER_HEX, ?string $sigPolicy = self::SIG_POLICY_PERMISSIVE): bool {}
 
         /**
          * @throws Exception
          */
-        public static function signWithId(string $privateKeyHex, string $data, string $userId, ?string $fmt = Format::DER_HEX): string {}
+        public static function signWithId(string $privateKeyHex, string $data, string $userId, ?string $fmt = Format::DER_HEX, ?string $sigPolicy = self::SIG_POLICY_LOW_S): string {}
 
         /**
          * @throws Exception
          */
-        public static function verifyWithId(string $publicKeyHex, string $data, string $signature, string $userId, ?string $fmt = Format::DER_HEX): bool {}
+        public static function verifyWithId(string $publicKeyHex, string $data, string $signature, string $userId, ?string $fmt = Format::DER_HEX, ?string $sigPolicy = self::SIG_POLICY_PERMISSIVE): bool {}
     }
 
     class Sm3

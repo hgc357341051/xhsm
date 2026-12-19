@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3 — SM2 high-s policy
+
+### Added
+
+- `Sm2SigPolicy` (`PERMISSIVE` / `LOW_S`) in `xhsm-core` and PHP `Sm2::SIG_POLICY_*`
+- Optional `$sigPolicy` on `Sm2::sign` / `verify` / `signWithId` / `verifyWithId`
+- Default: **sign** re-rolls until low-s; **verify** stays permissive (0.2 interop)
+
+### Changed
+
+- Threat model + interop: document low-s opt-in for peers that reject high-s malleants
+
 ## 0.2.2 — SM4-GCM KAT lock
 
 ### Added
