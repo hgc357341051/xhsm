@@ -1,6 +1,7 @@
 //! Profile schema validation (pure data — no env I/O).
 
 use crate::error::{Error, Result};
+#[allow(deprecated)]
 use crate::format::{Format, SigEncoding, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding};
 use std::collections::BTreeMap;
 

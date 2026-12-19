@@ -1,11 +1,10 @@
 //! RustCrypto (`sm2` crate) SM2 backend — feature `engine-rustcrypto` (default-off).
 //!
-//! Wire contracts match xhsm:
+//! Wire contracts match xhsm via shared [`crate::sm2::wire`]:
 //! - Signatures: DER / RAW via [`crate::asn1`]; LowS by re-roll (SM2 `n−s` is not valid).
 //! - PKE: canonical **64-byte** C1 (`X‖Y`, no `04`); RustCrypto SEC1 C1 is converted
-//!   at the boundary. ASN.1 uses the same yasna SEQUENCE as the libsm path.
+//!   at the boundary. ASN.1 / GmSSL dual-try / size caps share the libsm helpers.
 
-use num_bigint::BigUint;
 use sm2_rc::dsa::{
     signature::{RandomizedSigner, Verifier},
     Signature, SigningKey, VerifyingKey,
@@ -21,6 +20,10 @@ use crate::asn1;
 use crate::error::{Error, Result};
 use crate::format::{SigEncoding, Sm2CipherMode, Sm2SigPolicy};
 use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
+use crate::sm2::wire::{
+    asn1_to_c1c3c2, c1c3c2_to_asn1, may_retry_gmssl_c1_prefix, reject_oversize_ciphertext,
+    with_uncompressed_c1_prefix, C1_LEN, C3_LEN, MAX_CIPHERTEXT, MAX_PLAINTEXT, MIN_CIPHER_LEN,
+};
 use crate::sm2::KeyPair;
 
 use super::opts::{Sm2EncryptOpts, Sm2SignOpts};
@@ -31,9 +34,6 @@ const SM2_N_HALF: [u8; 32] = [
     0x7F, 0xFF, 0xFF, 0xFF, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
     0xB9, 0x01, 0xEF, 0xB5, 0x90, 0xE3, 0x02, 0x95, 0xA9, 0xDD, 0xFA, 0x04, 0x9C, 0xEA, 0xA0, 0x91,
 ];
-
-const C1_LEN: usize = 64;
-const C3_LEN: usize = 32;
 
 /// Alternate SM2 engine backed by RustCrypto `sm2` 0.14.
 #[derive(Debug, Default, Clone, Copy)]
@@ -88,7 +88,7 @@ impl Sm2Engine for RustCryptoSm2Engine {
         data: &[u8],
         opts: Sm2EncryptOpts,
     ) -> Result<Vec<u8>> {
-        if data.len() > crate::sm2::MAX_PLAINTEXT {
+        if data.len() > MAX_PLAINTEXT {
             return Err(Error::invalid_param("SM2 plaintext exceeds MAX_PLAINTEXT"));
         }
         let public = load_public(pk)?;
@@ -100,18 +100,10 @@ impl Sm2Engine for RustCryptoSm2Engine {
             .map_err(|_| Error::internal("SM2 encrypt failed"))?;
         let mut ct = sec1_to_xhsm(&sec1_ct, opts.mode)?;
         if opts.mode == Sm2CipherMode::Asn1 {
-            ct = xhsm_c1c3c2_to_asn1(&ct)?;
+            ct = c1c3c2_to_asn1(&ct)?;
         }
         if opts.uncompressed_c1_prefix {
-            if opts.mode == Sm2CipherMode::Asn1 {
-                return Err(Error::invalid_param(
-                    "ASN.1 ciphertext already encodes C1 as integers; no 04 prefix",
-                ));
-            }
-            let mut out = Vec::with_capacity(1 + ct.len());
-            out.push(0x04);
-            out.extend_from_slice(&ct);
-            Ok(out)
+            with_uncompressed_c1_prefix(&ct, opts.mode)
         } else {
             Ok(ct)
         }
@@ -123,7 +115,7 @@ impl Sm2Engine for RustCryptoSm2Engine {
         ct: &[u8],
         mode: Sm2CipherMode,
     ) -> Result<Vec<u8>> {
-        if ct.len() > crate::sm2::MAX_CIPHERTEXT {
+        if ct.len() > MAX_CIPHERTEXT {
             return Err(Error::auth("decrypt failed"));
         }
         let secret = load_secret(sk)?;
@@ -134,7 +126,8 @@ impl Sm2Engine for RustCryptoSm2Engine {
         // ASN.1: fixed-C1 only (libsm 1.2.4) — never re-enter GmSSL dual-try on packed wire.
         let result = match mode {
             Sm2CipherMode::Asn1 => {
-                asn1_to_xhsm_c1c3c2(ct).and_then(|packed| try_decrypt_once(&dk, &packed))
+                reject_oversize_ciphertext(ct)?;
+                asn1_to_c1c3c2(ct).and_then(|packed| try_decrypt_once(&dk, &packed))
             }
             Sm2CipherMode::C1C3C2 | Sm2CipherMode::C1C2C3 => decrypt_xhsm(&dk, ct, mode),
         };
@@ -226,7 +219,7 @@ fn sec1_to_xhsm(sec1: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
 
 /// Interpret `ct` as xhsm wire (64-byte C1 without `04`) and build SEC1 for RustCrypto.
 fn xhsm_to_sec1(xhsm: &[u8]) -> Result<Vec<u8>> {
-    if xhsm.len() < C1_LEN + C3_LEN {
+    if xhsm.len() < MIN_CIPHER_LEN {
         return Err(Error::decode("SM2 ciphertext too short"));
     }
     let mut sec1 = Vec::with_capacity(1 + xhsm.len());
@@ -240,7 +233,9 @@ fn decrypt_xhsm(dk: &DecryptingKey, ct: &[u8], mode: Sm2CipherMode) -> Result<Ve
     // (`04` + 64B XY) and the first attempt fails, strip and retry.
     match try_decrypt_once(dk, ct) {
         Ok(pt) => Ok(pt),
-        Err(err) if may_retry_gmssl(ct, mode, &err) => try_decrypt_once(dk, &ct[1..]).or(Err(err)),
+        Err(err) if may_retry_gmssl_c1_prefix(ct, mode, &err) => {
+            try_decrypt_once(dk, &ct[1..]).or(Err(err))
+        }
         Err(err) => Err(err),
     }
 }
@@ -251,74 +246,11 @@ fn try_decrypt_once(dk: &DecryptingKey, ct: &[u8]) -> Result<Vec<u8>> {
         .map_err(|_| Error::auth("SM2 decrypt failed"))
 }
 
-fn may_retry_gmssl(ct: &[u8], mode: Sm2CipherMode, err: &Error) -> bool {
-    match mode {
-        Sm2CipherMode::C1C3C2 | Sm2CipherMode::C1C2C3 => {}
-        Sm2CipherMode::Asn1 => return false,
-    }
-    if ct.first() != Some(&0x04) || ct.len() <= C1_LEN + C3_LEN {
-        return false;
-    }
-    matches!(
-        err.kind(),
-        crate::ErrorKind::Decode | crate::ErrorKind::Auth
-    )
-}
-
-fn xhsm_c1c3c2_to_asn1(c1c3c2: &[u8]) -> Result<Vec<u8>> {
-    if c1c3c2.len() < C1_LEN + C3_LEN {
-        return Err(Error::internal("SM2 ciphertext too short for ASN.1"));
-    }
-    let c1 = &c1c3c2[..C1_LEN];
-    let c3 = &c1c3c2[C1_LEN..C1_LEN + C3_LEN];
-    let c2 = &c1c3c2[C1_LEN + C3_LEN..];
-    let x = BigUint::from_bytes_be(&c1[..32]);
-    let y = BigUint::from_bytes_be(&c1[32..]);
-    Ok(yasna::construct_der(|writer| {
-        writer.write_sequence(|writer| {
-            writer.next().write_biguint(&x);
-            writer.next().write_biguint(&y);
-            writer.next().write_bytes(c3);
-            writer.next().write_bytes(c2);
-        });
-    }))
-}
-
-fn asn1_to_xhsm_c1c3c2(ciphertext: &[u8]) -> Result<Vec<u8>> {
-    let (x, y, c3, c2) = yasna::parse_der(ciphertext, |reader| {
-        reader.read_sequence(|reader| {
-            let x = reader.next().read_biguint()?;
-            let y = reader.next().read_biguint()?;
-            let c3 = reader.next().read_bytes()?;
-            let c2 = reader.next().read_bytes()?;
-            Ok((x, y, c3, c2))
-        })
-    })
-    .map_err(|_| Error::decode("invalid SM2 ASN.1 ciphertext"))?;
-
-    if c3.len() != C3_LEN {
-        return Err(Error::decode("invalid SM2 ASN.1 C3 length"));
-    }
-    let mut c1 = vec![0u8; C1_LEN];
-    let xb = x.to_bytes_be();
-    let yb = y.to_bytes_be();
-    if xb.len() > 32 || yb.len() > 32 {
-        return Err(Error::decode("invalid SM2 ASN.1 coordinates"));
-    }
-    c1[32 - xb.len()..32].copy_from_slice(&xb);
-    c1[64 - yb.len()..64].copy_from_slice(&yb);
-
-    let mut packed = Vec::with_capacity(C1_LEN + C3_LEN + c2.len());
-    packed.extend_from_slice(&c1);
-    packed.extend_from_slice(&c3);
-    packed.extend_from_slice(&c2);
-    Ok(packed)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::format::SigEncoding;
+    use crate::sm2::wire::c1c3c2_parts_to_asn1;
     use crate::sm2::DEFAULT_SIGN_POLICY;
 
     #[test]
@@ -422,7 +354,28 @@ mod tests {
         let mut fake = vec![0x04u8; C1_LEN + C3_LEN + 8];
         fake[0] = 0x04;
         let auth = Error::auth("SM2 decrypt failed");
-        assert!(may_retry_gmssl(&fake, Sm2CipherMode::C1C3C2, &auth));
-        assert!(!may_retry_gmssl(&fake, Sm2CipherMode::Asn1, &auth));
+        assert!(may_retry_gmssl_c1_prefix(
+            &fake,
+            Sm2CipherMode::C1C3C2,
+            &auth
+        ));
+        assert!(!may_retry_gmssl_c1_prefix(
+            &fake,
+            Sm2CipherMode::Asn1,
+            &auth
+        ));
+    }
+
+    #[test]
+    fn rustcrypto_asn1_oversize_c2_blurs_to_auth() {
+        // Shared wire helper rejects C2 > MAX_PLAINTEXT before decrypt work.
+        let eng = RustCryptoSm2Engine;
+        let kp = eng.generate_keypair().unwrap();
+        let huge_c2 = vec![0u8; MAX_PLAINTEXT + 1];
+        let ct = c1c3c2_parts_to_asn1(&[0u8; C1_LEN], &[0u8; C3_LEN], &huge_c2).unwrap();
+        let err = eng
+            .decrypt_with_opts(&kp.private_key, &ct, Sm2CipherMode::Asn1)
+            .unwrap_err();
+        assert_eq!(err.kind(), crate::ErrorKind::Auth);
     }
 }

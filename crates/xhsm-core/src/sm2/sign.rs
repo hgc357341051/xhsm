@@ -80,21 +80,20 @@ pub fn verify_with_opts(
     )
 }
 
-/// Verify many `(data, signature)` pairs with default opts.
+/// Verify many `(data, signature)` pairs with default opts (encoding only; LowS).
 ///
 /// Reuses `SigCtx` and the loaded public point (fewer allocs than N×[`verify`]).
+/// Prefer [`verify_many_with_opts`] when policy / user id differ from defaults.
 pub fn verify_many(
     pk: &Sm2PublicKey,
     items: &[(&[u8], &[u8])],
     encoding: SigEncoding,
-    policy: Sm2SigPolicy,
 ) -> Result<Vec<bool>> {
     verify_many_with_opts(
         pk,
         items,
         Sm2SignOpts {
             encoding,
-            policy,
             ..Sm2SignOpts::verify_defaults()
         },
     )
@@ -124,19 +123,18 @@ pub fn verify_many_with_opts(
     Ok(out)
 }
 
-/// Sign many messages with default opts (default user id + given encoding/policy).
+/// Sign many messages with default opts (encoding only; LowS + default user id).
+/// Prefer [`sign_many_with_opts`] when policy / user id differ from defaults.
 pub fn sign_many(
     sk: &Sm2PrivateKey,
     messages: &[&[u8]],
     encoding: SigEncoding,
-    policy: Sm2SigPolicy,
 ) -> Result<Vec<Vec<u8>>> {
     sign_many_with_opts(
         sk,
         messages,
         Sm2SignOpts {
             encoding,
-            policy,
             ..Sm2SignOpts::sign_defaults()
         },
     )

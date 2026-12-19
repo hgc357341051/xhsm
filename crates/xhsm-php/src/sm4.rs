@@ -1,15 +1,18 @@
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
 use ext_php_rs::types::ZendHashTable;
+use xhsm_core::engine::{DefaultSm4Engine, Sm4Engine};
 use xhsm_core::format::{Sm4Mode, WireEncoding};
 use xhsm_core::keys::Sm4Key;
 use xhsm_core::sm4::{self, CtrStream, GcmEncryptStream, Sm4Options};
 
 use crate::bytes::PhpBytes;
-use crate::exception::{guard, map_err};
+use crate::exception::{guard, map_decrypt_err, map_err};
 use crate::ini;
 use crate::options::{parse_sm4_options, require_assoc, Sm4CryptoOptions};
 use crate::util::{decode_wire, encode_wire, sm4_key_hex};
+
+const ENGINE: DefaultSm4Engine = DefaultSm4Engine;
 
 #[php_class]
 #[php(name = "Xhsm\\Sm4")]
@@ -28,7 +31,8 @@ impl Sm4 {
     pub fn generate_iv(mode: String) -> Result<String, PhpException> {
         guard(|| {
             let mode = Sm4Mode::parse(&mode).map_err(map_err)?;
-            sm4::generate_iv_hex(mode).map_err(map_err)
+            let iv = ENGINE.generate_iv(mode).map_err(map_err)?;
+            Ok(xhsm_core::codec::hex_encode(&iv))
         })
     }
 
@@ -66,7 +70,8 @@ impl Sm4 {
                 mode,
                 allow_insecure_ecb,
             };
-            let ct = sm4::encrypt(key, &iv_bytes, data.as_slice(), opts, aad.as_slice())
+            let ct = ENGINE
+                .encrypt(key, &iv_bytes, data.as_slice(), opts, aad.as_slice())
                 .map_err(map_err)?;
             sm4::zeroize_iv(&mut iv_bytes);
             Ok(encode_wire(&ct, wire))
@@ -82,9 +87,8 @@ impl Sm4 {
         guard(|| {
             let wire = parsed.wire;
             // Blur IV hex / length with wire+crypto so callers cannot oracle format.
-            // Decode via core Error (not PhpException) so map_sm4_decrypt_err applies.
-            let mut iv_bytes = decode_iv_hex_core(&iv).map_err(map_sm4_decrypt_err)?;
-            let ct = decode_wire(data.as_slice(), wire).map_err(map_sm4_decrypt_err)?;
+            let mut iv_bytes = decode_iv_hex_core(&iv).map_err(map_decrypt_err)?;
+            let ct = decode_wire(data.as_slice(), wire).map_err(map_decrypt_err)?;
             let Sm4CryptoOptions {
                 mode,
                 aad,
@@ -95,8 +99,9 @@ impl Sm4 {
                 mode,
                 allow_insecure_ecb,
             };
-            let pt = sm4::decrypt(key, &iv_bytes, &ct, opts, aad.as_slice())
-                .map_err(map_sm4_decrypt_err)?;
+            let pt = ENGINE
+                .decrypt(key, &iv_bytes, &ct, opts, aad.as_slice())
+                .map_err(map_decrypt_err)?;
             sm4::zeroize_iv(&mut iv_bytes);
             Ok(PhpBytes(pt))
         })
@@ -136,7 +141,7 @@ impl Sm4Ctr {
             ini::require_hex_allowed()?;
             let key = sm4_key_hex(&key_hex)?;
             let mut iv = xhsm_core::codec::hex_decode(&iv_hex).map_err(map_err)?;
-            let stream = CtrStream::new(&key, &iv).map_err(map_err)?;
+            let stream = ENGINE.ctr_stream(&key, &iv).map_err(map_err)?;
             sm4::zeroize_iv(&mut iv);
             Ok(Self { inner: stream })
         })
@@ -152,7 +157,7 @@ impl Sm4Ctr {
     pub(crate) fn from_core_key(key: &Sm4Key, iv_hex: &str) -> Result<Self, PhpException> {
         guard(|| {
             let mut iv = xhsm_core::codec::hex_decode(iv_hex).map_err(map_err)?;
-            let stream = CtrStream::new(key, &iv).map_err(map_err)?;
+            let stream = ENGINE.ctr_stream(key, &iv).map_err(map_err)?;
             sm4::zeroize_iv(&mut iv);
             Ok(Self { inner: stream })
         })
@@ -207,7 +212,7 @@ impl Sm4Gcm {
                     "GCM nonce must be 12 bytes",
                 )));
             }
-            let stream = sm4::gcm_encrypt_stream(key, &iv, aad).map_err(map_err)?;
+            let stream = ENGINE.gcm_encrypt_stream(key, &iv, aad).map_err(map_err)?;
             sm4::zeroize_iv(&mut iv);
             Ok(Self {
                 inner: Some(stream),
@@ -225,16 +230,5 @@ fn decode_iv_hex_core(iv: &str) -> Result<Vec<u8>, xhsm_core::Error> {
         Ok(Vec::new())
     } else {
         xhsm_core::codec::hex_decode(iv)
-    }
-}
-
-fn map_sm4_decrypt_err(err: xhsm_core::Error) -> PhpException {
-    match err.kind() {
-        // Include InvalidParam (bad IV/nonce length) — IV is often attacker-influenced.
-        xhsm_core::error::ErrorKind::InvalidFormat
-        | xhsm_core::error::ErrorKind::InvalidParam
-        | xhsm_core::error::ErrorKind::Decode
-        | xhsm_core::error::ErrorKind::Auth => map_err(xhsm_core::Error::auth("decrypt failed")),
-        _ => map_err(err),
     }
 }

@@ -10,13 +10,13 @@ default-members = [
 ]
 
 [workspace.package]
-version = "1.4.0"
+version = "1.5.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/hgc357341051/xhsm"
 
 [workspace.dependencies]
-xhsm-core = { path = "crates/xhsm-core", version = "1.4.0" }
+xhsm-core = { path = "crates/xhsm-core", version = "1.5.0" }
 ext-php-rs = "0.15"
 hex = "0.4"
 base64 = "0.22"

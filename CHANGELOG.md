@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.5.0 — Second-pass pros/cons (shared wire, SM4 caps, Engine bridges)
+
+Thin/hard/composable pass after 1.4.0. Binary-first; no Scenario; no fake anti-RE. **Breaking for Rust** short batch signatures / removed `decrypt_auto` / soft-deprecated `Format`; PHP options surface unchanged.
+
+### Changed (breaking Rust)
+
+- **Shared SM2 wire layout:** `sm2::wire` owns arrange/split/ASN.1/GmSSL dual-try/size gates; libsm PKE + `RustCryptoSm2Engine` share one truth
+- **Batch shorts aligned:** `sign_many` / `verify_many` take encoding only (LowS defaults); policy/user id via `*_many_with_opts`
+- **Removed `decrypt_auto`** (use `decrypt`; Asn1 routed since 1.4.0)
+- **`with_uncompressed_c1_prefix` → `pub(crate)`** — prefer `Sm2EncryptOpts.uncompressed_c1_prefix`
+- **`Format` soft-deprecated** (`#[deprecated]` since 1.5.0); prefer `SigWire` / Sig×Wire
+
+### Added / hardened
+
+- **SM4 one-shot size caps:** `MAX_PLAINTEXT` = 16 MiB; oversize encrypt → `InvalidParam`; oversize decrypt → blurred `Auth` (streams remain the large-body path)
+- **PHP SM3/SM4/SM9 → `Default*Engine`** (completes 1.4.0 SM2 bridge pattern)
+- **Unified PHP `map_decrypt_err`** (InvalidFormat/InvalidParam/Decode/Auth → Auth; matches core `blur_decrypt`)
+- **`Sm3Engine::hmac_verify`**
+- **RC ASN.1 C2 oversize** covered by shared wire helper + unit test
+
+### Docs
+
+- design-v1.1 / interop / migration / threat-model / README / stubs; JS package **1.5.0**
+
 ## 1.4.0 — Pros/cons reshape (opts-first SM2, PKE caps, Engine bridge)
 
 Thin/hard/composable pass after 1.3.3. Binary-first; no Scenario; no fake anti-RE. **Breaking for Rust** combinatorial free-fn callers; PHP options surface unchanged.

@@ -5,6 +5,18 @@ use ext_php_rs::zend::ce;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use xhsm_core::error::{Error, ErrorKind};
 
+/// Blur attacker-influenced decrypt failures to a single Auth (matches core
+/// [`Error::blur_decrypt`]: InvalidFormat / InvalidParam / Decode / Auth).
+pub fn map_decrypt_err(err: Error) -> PhpException {
+    match err.kind() {
+        ErrorKind::InvalidFormat
+        | ErrorKind::InvalidParam
+        | ErrorKind::Decode
+        | ErrorKind::Auth => map_err(Error::auth("decrypt failed")),
+        _ => map_err(err),
+    }
+}
+
 #[php_class]
 #[php(name = "Xhsm\\Exception")]
 #[php(extends(ce = ce::exception, stub = "\\Exception"))]

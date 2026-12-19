@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Shared thin helper for xhsm ≥ 1.4.0 — bootstrap import once, reuse opaque handles.
+ * Shared thin helper for xhsm ≥ 1.5.0 — bootstrap import once, reuse opaque handles.
  * Not a Packagist SDK. Framework examples require this file.
  *
  * Do **not** cache handles keyed by key hex (hex would linger as array keys in

@@ -22,6 +22,13 @@ type Sm4Ctr = ctr::Ctr128BE<Sm4Cipher>;
 /// Blurred decrypt failure (CBC/ECB padding oracle mitigation).
 const DECRYPT_FAILED: &str = "SM4 decrypt failed";
 
+/// Max one-shot plaintext / ciphertext body (DoS bound). Prefer CTR/GCM streams
+/// for larger bodies. Checked before cipher init / full allocs.
+pub const MAX_PLAINTEXT: usize = 16 << 20; // 16 MiB
+
+/// Max one-shot ciphertext (includes GCM tag / PKCS7 pad slack).
+pub const MAX_CIPHERTEXT: usize = MAX_PLAINTEXT + 32;
+
 /// Options for SM4 encrypt/decrypt.
 #[derive(Debug, Clone, Copy)]
 pub struct Sm4Options {
@@ -97,6 +104,9 @@ pub fn encrypt(
     aad: &[u8],
 ) -> Result<Vec<u8>> {
     check_ecb_policy(opts)?;
+    if plaintext.len() > MAX_PLAINTEXT {
+        return Err(Error::invalid_param("SM4 plaintext exceeds MAX_PLAINTEXT"));
+    }
     match opts.mode {
         Sm4Mode::Ecb => {
             use ecb::cipher::block_padding::Pkcs7;
@@ -139,6 +149,10 @@ pub fn decrypt(
 ) -> Result<Vec<u8>> {
     // Keep ECB policy as precise InvalidParam (caller misconfig, not CT oracle).
     check_ecb_policy(opts)?;
+    if ciphertext.len() > MAX_CIPHERTEXT {
+        // Blur oversize with other decrypt failures (no length oracle).
+        return Err(Error::auth("decrypt failed"));
+    }
     let result = match opts.mode {
         Sm4Mode::Ecb => {
             use ecb::cipher::block_padding::Pkcs7;
@@ -385,6 +399,32 @@ mod tests {
     #[test]
     fn default_options_are_gcm() {
         assert_eq!(Sm4Options::default().mode, Sm4Mode::Gcm);
+    }
+
+    #[test]
+    fn oneshot_rejects_oversize_plaintext() {
+        let key = Sm4Key::from_hex("0123456789abcdeffedcba9876543210").unwrap();
+        let iv = [1u8; 16];
+        let opts = Sm4Options {
+            mode: Sm4Mode::Ctr,
+            allow_insecure_ecb: false,
+        };
+        // Length-only check — allocate just past the gate (do not Debug-print the buffer).
+        let big_pt = vec![0u8; MAX_PLAINTEXT + 1];
+        assert_eq!(
+            encrypt(&key, &iv, &big_pt, opts, &[])
+                .err()
+                .map(|e| e.kind()),
+            Some(crate::error::ErrorKind::InvalidParam)
+        );
+        drop(big_pt);
+        let big_ct = vec![0u8; MAX_CIPHERTEXT + 1];
+        assert_eq!(
+            decrypt(&key, &iv, &big_ct, opts, &[])
+                .err()
+                .map(|e| e.kind()),
+            Some(crate::error::ErrorKind::Auth)
+        );
     }
 
     #[test]

@@ -24,6 +24,7 @@ impl SigWire {
     }
 }
 
+#[allow(deprecated)]
 impl From<Format> for SigWire {
     fn from(f: Format) -> Self {
         Self {
@@ -34,6 +35,13 @@ impl From<Format> for SigWire {
 }
 
 /// Legacy welded signature×wire tokens (`DER_HEX`, …). Prefer [`SigWire`].
+///
+/// Soft-deprecated since 1.5.0: keep for profile/`fmt` parse paths; new code
+/// should use orthogonal [`SigEncoding`] × [`WireEncoding`].
+#[deprecated(
+    since = "1.5.0",
+    note = "use SigWire / SigEncoding × WireEncoding; Format is legacy Hex/Base64 welded tokens"
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     /// ASN.1 DER signature, hex-encoded at the boundary.
@@ -46,6 +54,7 @@ pub enum Format {
     RawBase64,
 }
 
+#[allow(deprecated)]
 impl Format {
     /// Map orthogonal parts onto a legacy welded token when possible.
     ///

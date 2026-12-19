@@ -3,29 +3,18 @@
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::types::ZendHashTable;
 use xhsm_core::engine::{DefaultSm2Engine, Sm2EncryptOpts, Sm2Engine, Sm2SignOpts};
-use xhsm_core::error::{Error, ErrorKind};
+use xhsm_core::error::Error;
 use xhsm_core::format::{SigWire, Sm2CipherMode, WireEncoding};
 use xhsm_core::keys::{Sm2PrivateKey, Sm2PublicKey};
 use xhsm_core::sm2;
 
 use crate::bytes::PhpBytes;
-use crate::exception::{guard, map_err};
+use crate::exception::{guard, map_decrypt_err, map_err};
 use crate::options::{
     parse_sm2_cipher_options, parse_sm2_sign_options, parse_sm2_verify_options, require_assoc,
     Sm2CipherOptions, Sm2SignOptions, Sm2VerifyOptions,
 };
 use crate::util::{decode_wire, encode_wire};
-
-/// Blur wire + crypto decrypt failures so callers cannot oracle format vs integrity.
-/// Includes InvalidFormat (default Hex wire decode) and Decode — not only Auth.
-fn map_decrypt_err(err: Error) -> PhpException {
-    match err.kind() {
-        ErrorKind::InvalidFormat | ErrorKind::Decode | ErrorKind::Auth => {
-            map_err(Error::auth("decrypt failed"))
-        }
-        _ => map_err(err),
-    }
-}
 
 const ENGINE: DefaultSm2Engine = DefaultSm2Engine;
 
