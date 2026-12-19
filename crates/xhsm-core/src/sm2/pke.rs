@@ -7,7 +7,7 @@ use subtle::ConstantTimeEq;
 use zeroize::Zeroize;
 
 use super::keygen::{load_pk, load_sk};
-use crate::error::{Error, Result};
+use crate::error::{Error, ErrorKind, Result};
 use crate::format::Sm2CipherMode;
 use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
 use crate::sm3;
@@ -89,7 +89,34 @@ pub fn encrypt(pk: &Sm2PublicKey, plaintext: &[u8], mode: Sm2CipherMode) -> Resu
 }
 
 /// SM2-PKE decrypt with C3 integrity check and leading-zero-preserving XOR.
+///
+/// Accepts canonical **64-byte** C1 (`X||Y`) and GmSSL/Tongsuo-style **65-byte**
+/// C1 (`04||X||Y`). When the ciphertext starts with `0x04` and is long enough,
+/// a failed canonical attempt is retried after stripping the prefix (dual-try).
 pub fn decrypt(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
+    match decrypt_fixed_c1(sk, ciphertext, mode) {
+        Ok(pt) => Ok(pt),
+        Err(err) if may_retry_gmssl_c1_prefix(ciphertext, mode, &err) => {
+            decrypt_fixed_c1(sk, &ciphertext[1..], mode)
+        }
+        Err(err) => Err(err),
+    }
+}
+
+/// True when `ciphertext` looks like GmSSL 65B C1 (`04` + 64B XY) and the first
+/// decrypt attempt failed with a recoverable kind (so dual-try is worthwhile).
+fn may_retry_gmssl_c1_prefix(ciphertext: &[u8], mode: Sm2CipherMode, err: &Error) -> bool {
+    match mode {
+        Sm2CipherMode::C1C3C2 | Sm2CipherMode::C1C2C3 => {}
+        Sm2CipherMode::Asn1 => return false,
+    }
+    if ciphertext.first() != Some(&0x04) || ciphertext.len() <= MIN_CIPHER_LEN {
+        return false;
+    }
+    matches!(err.kind(), ErrorKind::Decode | ErrorKind::Auth)
+}
+
+fn decrypt_fixed_c1(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
     let (c1, c3, c2) = split_cipher(ciphertext, mode)?;
     let curve = EccCtx::new();
     let sk_n = load_sk(sk)?;
@@ -149,6 +176,26 @@ pub fn decrypt(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Re
         return Err(Error::auth("SM2 decrypt failed"));
     }
     Ok(plain)
+}
+
+/// Prepend `0x04` to a **canonical** (64-byte C1) C1C3C2 / C1C2C3 ciphertext
+/// when encrypting *to* GmSSL / Tongsuo peers. Caller must pass xhsm wire CT
+/// (not already prefixed). ASN.1 is rejected.
+pub fn with_uncompressed_c1_prefix(ciphertext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
+    match mode {
+        Sm2CipherMode::Asn1 => Err(Error::invalid_param(
+            "ASN.1 ciphertext already encodes C1 as integers; no 04 prefix",
+        )),
+        Sm2CipherMode::C1C3C2 | Sm2CipherMode::C1C2C3 => {
+            if ciphertext.len() < MIN_CIPHER_LEN {
+                return Err(Error::decode("SM2 ciphertext too short"));
+            }
+            let mut out = Vec::with_capacity(1 + ciphertext.len());
+            out.push(0x04);
+            out.extend_from_slice(ciphertext);
+            Ok(out)
+        }
+    }
 }
 
 fn arrange_cipher(mode: Sm2CipherMode, c1: &[u8], c3: &[u8], c2: &[u8]) -> Result<Vec<u8>> {

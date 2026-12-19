@@ -31,6 +31,12 @@ impl Clone for Sm2PrivateKey {
     }
 }
 
+/// SM2 curve order n (GB/T 32918.1) — big-endian 32 bytes.
+const SM2_N: [u8; 32] = [
+    0xFF, 0xFF, 0xFF, 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0x72, 0x03, 0xDF, 0x6E, 0x21, 0xC6, 0x05, 0x2B, 0x53, 0xBB, 0xF4, 0x09, 0x39, 0xD5, 0x41, 0x23,
+];
+
 impl Sm2PrivateKey {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         if bytes.len() != 32 {
@@ -38,8 +44,9 @@ impl Sm2PrivateKey {
         }
         let mut arr = [0u8; 32];
         arr.copy_from_slice(bytes);
-        if arr.iter().all(|&b| b == 0) {
-            return Err(Error::invalid_key("SM2 private key must be non-zero"));
+        // Require 0 < sk < n at import (not only at load_sk).
+        if arr.iter().all(|&b| b == 0) || arr.as_slice() >= SM2_N.as_slice() {
+            return Err(Error::invalid_key("SM2 private key out of range"));
         }
         Ok(Self(Zeroizing::new(arr)))
     }

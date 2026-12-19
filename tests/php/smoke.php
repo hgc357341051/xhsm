@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.2.2') {
+if (xhsm_version() !== '1.2.3') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -284,5 +284,34 @@ if ($ctrH->update('opaque') !== (Xhsm\Sm4Ctr::fromHex($keyHex, $ivCtr2))->update
     fail('Sm4Key::ctrStream mismatch');
 }
 ok('Sm4Key::ctrStream');
+
+// GmSSL-style C1 prefix: encrypt with c1Prefix, decrypt dual-try
+$ctPeer = $pk->encrypt('gmssl-c1', ['c1Prefix' => true, 'wire' => Xhsm\Wire::BINARY]);
+if (!is_string($ctPeer) || strlen($ctPeer) < 97 || $ctPeer[0] !== "\x04") {
+    fail('c1Prefix encrypt should start with 04 and be longer');
+}
+$ptPeer = $sk->decrypt($ctPeer, ['wire' => Xhsm\Wire::BINARY]);
+if ($ptPeer !== 'gmssl-c1') {
+    fail('decrypt GmSSL-style C1 prefix');
+}
+ok('SM2-PKE c1Prefix encrypt + decrypt dual-try');
+
+// SM4 bad IV hex → ERR_AUTH (blur)
+try {
+    $sm4k->decrypt('zz', '00');
+    fail('bad IV hex should throw');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_AUTH) {
+        fail('bad IV hex code=' . $e->getCode() . ' expected ERR_AUTH');
+    }
+    ok('bad SM4 IV hex → ERR_AUTH');
+}
+
+// ini defaults present (allow hex)
+$allow = ini_get('xhsm.allow_hex_keys');
+if ($allow === false) {
+    fail('xhsm.allow_hex_keys ini missing');
+}
+ok('xhsm.allow_hex_keys ini=' . $allow);
 
 echo "ALL PASSED\n";

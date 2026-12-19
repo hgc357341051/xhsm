@@ -36,6 +36,36 @@ fn pke_c1_is_64_bytes_without_04_prefix() {
 }
 
 #[test]
+fn gmssl_style_c1_prefix_decrypt_roundtrip() {
+    use super::pke::with_uncompressed_c1_prefix;
+    let kp = generate_keypair().unwrap();
+    let msg = b"gmssl-c1-prefix-kat";
+    for mode in [Sm2CipherMode::C1C3C2, Sm2CipherMode::C1C2C3] {
+        let ct = encrypt(&kp.public_key, msg, mode).unwrap();
+        let peer = with_uncompressed_c1_prefix(&ct, mode).unwrap();
+        assert_eq!(peer[0], 0x04);
+        assert_eq!(peer.len(), ct.len() + 1);
+        let pt = decrypt_auto(&kp.private_key, &peer, mode).unwrap();
+        assert_eq!(pt, msg, "mode {:?}", mode);
+        // Canonical CT still decrypts.
+        assert_eq!(decrypt_auto(&kp.private_key, &ct, mode).unwrap(), msg);
+    }
+}
+
+#[test]
+fn gmssl_style_prefix_tamper_still_auth() {
+    use super::pke::with_uncompressed_c1_prefix;
+    let kp = generate_keypair().unwrap();
+    let mut peer =
+        with_uncompressed_c1_prefix(&encrypt(&kp.public_key, b"x", Sm2CipherMode::C1C3C2).unwrap(), Sm2CipherMode::C1C3C2)
+            .unwrap();
+    // Flip a byte inside C3 region (after 04 + 64 C1).
+    peer[1 + 64 + 1] ^= 0x01;
+    let err = decrypt_auto(&kp.private_key, &peer, Sm2CipherMode::C1C3C2).unwrap_err();
+    assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
+}
+
+#[test]
 fn encrypt_decrypt_roundtrip_and_modes() {
     let kp = generate_keypair().unwrap();
     let msg = b"\x00leading-zero-binary\xff";
@@ -100,6 +130,16 @@ fn rejects_short_private_key() {
     match Sm2PrivateKey::from_hex("ab") {
         Err(err) => assert_eq!(err.kind(), crate::error::ErrorKind::InvalidKey),
         Ok(_) => panic!("expected invalid short key"),
+    }
+}
+
+#[test]
+fn rejects_private_key_out_of_range() {
+    // sk == n must be rejected at import.
+    let n_hex = "fffffffeffffffffffffffffffffffff7203df6e21c6052b53bbf40939d54123";
+    match Sm2PrivateKey::from_hex(n_hex) {
+        Err(err) => assert_eq!(err.kind(), crate::error::ErrorKind::InvalidKey),
+        Ok(_) => panic!("expected sk >= n rejected"),
     }
 }
 

@@ -8,6 +8,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::bytes::PhpBytes;
 use crate::exception::{guard, map_err};
+use crate::ini;
+use crate::key_material::KeyMaterial;
 use crate::sm2_bridge;
 use crate::sm4::Sm4;
 use crate::util::{sm2_pk_hex, sm2_sk_hex, sm4_key_hex};
@@ -20,13 +22,21 @@ fn export_denied() -> PhpException {
     ))
 }
 
-fn hex_from_material(material: &PhpBytes) -> Result<Zeroizing<String>, PhpException> {
+fn hex_from_material(material: &KeyMaterial) -> Result<Zeroizing<String>, PhpException> {
     let s = std::str::from_utf8(material.as_slice()).map_err(|_| {
         map_err(xhsm_core::Error::invalid_format(
             "HEX key material must be UTF-8 hex text",
         ))
     })?;
     Ok(Zeroizing::new(s.to_string()))
+}
+
+fn emit_to_hex_deprecated() {
+    // Soft deprecation while HEX remains allowed via ini.
+    ext_php_rs::error::php_error(
+        &ext_php_rs::flags::ErrorType::UserDeprecated,
+        "Xhsm\\*Key::toHex() is deprecated; prefer export(Encoding::BINARY) or export(Encoding::HEX)",
+    );
 }
 
 #[derive(Clone)]
@@ -74,22 +84,24 @@ pub struct Sm4KeyHandle {
 #[php_impl]
 impl Sm2PrivateKeyHandle {
     #[php(name = "fromHex")]
-    pub fn from_hex(hex: String) -> Result<Self, PhpException> {
-        let mut hex = Zeroizing::new(hex);
-        let out = guard(|| {
-            Ok(Self {
+    pub fn from_hex(material: KeyMaterial) -> Result<Self, PhpException> {
+        guard(|| {
+            ini::require_hex_allowed()?;
+            let mut hex = hex_from_material(&material)?;
+            let out = Self {
                 inner: sm2_sk_hex(hex.as_str())?,
-            })
-        });
-        hex.zeroize();
-        out
+            };
+            hex.zeroize();
+            Ok(out)
+        })
     }
 
     /// Import key material. Prefer `Encoding::BINARY` (raw 32 bytes) over HEX.
     #[php(name = "import")]
-    pub fn import(encoding: String, material: PhpBytes) -> Result<Self, PhpException> {
+    pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
         guard(|| match encoding.to_ascii_uppercase().as_str() {
             "HEX" => {
+                ini::require_hex_allowed()?;
                 let mut hex = hex_from_material(&material)?;
                 let inner = sm2_sk_hex(hex.as_str())?;
                 hex.zeroize();
@@ -108,6 +120,7 @@ impl Sm2PrivateKeyHandle {
     pub fn export(&self, encoding: String) -> Result<PhpBytes, PhpException> {
         guard(|| match encoding.to_ascii_uppercase().as_str() {
             "HEX" => {
+                ini::require_hex_allowed()?;
                 let mut hex = Zeroizing::new(self.inner.to_hex());
                 let out = PhpBytes(hex.as_bytes().to_vec());
                 hex.zeroize();
@@ -123,6 +136,7 @@ impl Sm2PrivateKeyHandle {
     /// @deprecated Prefer `export(Encoding::BINARY)` or `export(Encoding::HEX)`.
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        emit_to_hex_deprecated();
         self.export("HEX".into())
     }
 
@@ -178,21 +192,23 @@ impl Sm2PrivateKeyHandle {
 #[php_impl]
 impl Sm2PublicKeyHandle {
     #[php(name = "fromHex")]
-    pub fn from_hex(hex: String) -> Result<Self, PhpException> {
-        let mut hex = Zeroizing::new(hex);
-        let out = guard(|| {
-            Ok(Self {
+    pub fn from_hex(material: KeyMaterial) -> Result<Self, PhpException> {
+        guard(|| {
+            ini::require_hex_allowed()?;
+            let mut hex = hex_from_material(&material)?;
+            let out = Self {
                 inner: sm2_pk_hex(hex.as_str())?,
-            })
-        });
-        hex.zeroize();
-        out
+            };
+            hex.zeroize();
+            Ok(out)
+        })
     }
 
     #[php(name = "import")]
-    pub fn import(encoding: String, material: PhpBytes) -> Result<Self, PhpException> {
+    pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
         guard(|| match encoding.to_ascii_uppercase().as_str() {
             "HEX" => {
+                ini::require_hex_allowed()?;
                 let mut hex = hex_from_material(&material)?;
                 let inner = sm2_pk_hex(hex.as_str())?;
                 hex.zeroize();
@@ -210,6 +226,7 @@ impl Sm2PublicKeyHandle {
     pub fn export(&self, encoding: String) -> Result<PhpBytes, PhpException> {
         guard(|| match encoding.to_ascii_uppercase().as_str() {
             "HEX" => {
+                ini::require_hex_allowed()?;
                 let mut hex = Zeroizing::new(self.inner.to_hex());
                 let out = PhpBytes(hex.as_bytes().to_vec());
                 hex.zeroize();
@@ -224,6 +241,7 @@ impl Sm2PublicKeyHandle {
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        emit_to_hex_deprecated();
         self.export("HEX".into())
     }
 
@@ -280,21 +298,23 @@ impl Sm2PublicKeyHandle {
 #[php_impl]
 impl Sm4KeyHandle {
     #[php(name = "fromHex")]
-    pub fn from_hex(hex: String) -> Result<Self, PhpException> {
-        let mut hex = Zeroizing::new(hex);
-        let out = guard(|| {
-            Ok(Self {
+    pub fn from_hex(material: KeyMaterial) -> Result<Self, PhpException> {
+        guard(|| {
+            ini::require_hex_allowed()?;
+            let mut hex = hex_from_material(&material)?;
+            let out = Self {
                 inner: sm4_key_hex(hex.as_str())?,
-            })
-        });
-        hex.zeroize();
-        out
+            };
+            hex.zeroize();
+            Ok(out)
+        })
     }
 
     #[php(name = "import")]
-    pub fn import(encoding: String, material: PhpBytes) -> Result<Self, PhpException> {
+    pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
         guard(|| match encoding.to_ascii_uppercase().as_str() {
             "HEX" => {
+                ini::require_hex_allowed()?;
                 let mut hex = hex_from_material(&material)?;
                 let inner = sm4_key_hex(hex.as_str())?;
                 hex.zeroize();
@@ -312,6 +332,7 @@ impl Sm4KeyHandle {
     pub fn export(&self, encoding: String) -> Result<PhpBytes, PhpException> {
         guard(|| match encoding.to_ascii_uppercase().as_str() {
             "HEX" => {
+                ini::require_hex_allowed()?;
                 let mut hex = Zeroizing::new(xhsm_core::codec::hex_encode(self.inner.as_bytes()));
                 let out = PhpBytes(hex.as_bytes().to_vec());
                 hex.zeroize();
@@ -391,6 +412,7 @@ impl Sm4KeyHandle {
     /// @deprecated Prefer `export(Encoding::BINARY)` or `export(Encoding::HEX)`.
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        emit_to_hex_deprecated();
         self.export("HEX".into())
     }
 }

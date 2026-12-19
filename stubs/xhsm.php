@@ -1,14 +1,15 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.2.2 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.2.3 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
  * - Business `$data` / plaintext / AAD = PHP binary strings (may contain NUL).
  * - Import keys via Sm2PrivateKey::import / Sm4Key::import; prefer Encoding::BINARY.
  * - Ciphertext / signatures / digests use Wire encoding (default Hex).
- * - Decrypt returns binary plaintext; decrypt errors blur to ERR_AUTH (incl. bad wire).
+ * - Decrypt returns binary plaintext; decrypt errors blur to ERR_AUTH (incl. bad wire / IV).
+ * - php.ini: xhsm.allow_hex_keys (default 1), xhsm.scrub_zend_strings (default 0, experimental).
  */
 
 function xhsm_version(): string {}
@@ -86,7 +87,7 @@ namespace Xhsm {
         public function toHex(): string {}
         /** @param array<string,mixed>|null $options sig, wire, policy, userId */
         public function sign(string $data, ?array $options = null): string {}
-        /** @param array<string,mixed>|null $options mode, wire (default Hex) */
+        /** @param array<string,mixed>|null $options mode, wire (default Hex); leading 04 C1 accepted */
         public function decrypt(string $ciphertext, ?array $options = null): string {}
     }
 
@@ -98,7 +99,7 @@ namespace Xhsm {
         public function export(string $encoding): string {}
         /** @deprecated Prefer export(Encoding::BINARY) or export(Encoding::HEX) */
         public function toHex(): string {}
-        /** @param array<string,mixed>|null $options mode, wire (default Hex) */
+        /** @param array<string,mixed>|null $options mode, wire, c1Prefix (GmSSL 65B C1 on encrypt) */
         public function encrypt(string $data, ?array $options = null): string {}
         /** @param array<string,mixed>|null $options sig, wire, policy, userId */
         public function verify(string $data, string $signature, ?array $options = null): bool {}

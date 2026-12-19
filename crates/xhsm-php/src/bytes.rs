@@ -8,17 +8,33 @@ use ext_php_rs::convert::{FromZval, IntoZval};
 use ext_php_rs::error::Result as PhpResult;
 use ext_php_rs::flags::DataType;
 use ext_php_rs::types::{ZendStr, Zval};
+use zeroize::Zeroize;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Opaque PHP binary string. Debug redacts contents; Drop zeroizes the Rust copy.
+#[derive(Clone, PartialEq, Eq)]
 pub struct PhpBytes(pub Vec<u8>);
+
+impl std::fmt::Debug for PhpBytes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PhpBytes([xhsm: redacted])")
+    }
+}
+
+impl Drop for PhpBytes {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
 
 impl PhpBytes {
     pub fn as_slice(&self) -> &[u8] {
         &self.0
     }
 
-    pub fn into_vec(self) -> Vec<u8> {
-        self.0
+    pub fn into_vec(mut self) -> Vec<u8> {
+        let mut out = Vec::new();
+        std::mem::swap(&mut out, &mut self.0);
+        out
     }
 }
 
