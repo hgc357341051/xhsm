@@ -85,7 +85,9 @@ impl CtrStream {
             .checked_add(data.len())
             .ok_or_else(|| Error::invalid_param("CTR stream plaintext too large"))?;
         if new_len > MAX_STREAM_PLAINTEXT {
-            return Err(Error::invalid_param("CTR stream plaintext exceeds MAX_STREAM_PLAINTEXT"));
+            return Err(Error::invalid_param(
+                "CTR stream plaintext exceeds MAX_STREAM_PLAINTEXT",
+            ));
         }
         self.cipher.apply_keystream(data);
         self.processed = new_len;

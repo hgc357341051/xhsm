@@ -34,9 +34,7 @@ pub mod sm9;
 mod kat;
 
 pub use error::{Error, ErrorKind, Result};
-pub use format::{
-    SigEncoding, SigWire, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding,
-};
+pub use format::{SigEncoding, SigWire, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding};
 pub use keys::{Sm2PrivateKey, Sm2PublicKey, Sm4Key};
 pub use profile::{validate as validate_profile, Profile, ProfileValue};
 pub use sm2::{Sm2EncryptOpts, Sm2SignOpts};

@@ -151,7 +151,11 @@ impl Sm4Ctr {
 
     /// XOR keystream over a binary chunk; returns binary.
     pub fn update(&mut self, data: PhpBytes) -> Result<PhpBytes, PhpException> {
-        guard(|| Ok(PhpBytes(self.inner.update(data.as_slice()).map_err(map_err)?)))
+        guard(|| {
+            Ok(PhpBytes(
+                self.inner.update(data.as_slice()).map_err(map_err)?,
+            ))
+        })
     }
 }
 

@@ -8,9 +8,7 @@
 use ext_php_rs::types::array::ArrayKey;
 use ext_php_rs::types::ZendHashTable;
 use xhsm_core::error::{Error, Result};
-use xhsm_core::format::{
-    SigEncoding, SigWire, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding,
-};
+use xhsm_core::format::{SigEncoding, SigWire, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding};
 use xhsm_core::sm2;
 use xhsm_core::sm4::Sm4Options;
 

@@ -296,7 +296,14 @@ mod tests {
         assert_ne!(ct.first(), Some(&0x04));
         assert!(ct.len() >= C1_LEN + C3_LEN);
         let out = eng
-            .decrypt_with_opts(&kp.private_key, &ct, Sm2EncryptOpts { mode: Sm2CipherMode::C1C3C2, uncompressed_c1_prefix: false })
+            .decrypt_with_opts(
+                &kp.private_key,
+                &ct,
+                Sm2EncryptOpts {
+                    mode: Sm2CipherMode::C1C3C2,
+                    uncompressed_c1_prefix: false,
+                },
+            )
             .unwrap();
         assert_eq!(out, pt);
     }
@@ -306,11 +313,25 @@ mod tests {
         let eng = RustCryptoSm2Engine;
         let kp = eng.generate_keypair().unwrap();
         let err = eng
-            .decrypt_with_opts(&kp.private_key, &[0u8; 10], Sm2EncryptOpts { mode: Sm2CipherMode::C1C3C2, uncompressed_c1_prefix: false })
+            .decrypt_with_opts(
+                &kp.private_key,
+                &[0u8; 10],
+                Sm2EncryptOpts {
+                    mode: Sm2CipherMode::C1C3C2,
+                    uncompressed_c1_prefix: false,
+                },
+            )
             .unwrap_err();
         assert_eq!(err.kind(), crate::ErrorKind::Auth);
         let asn1 = eng
-            .decrypt_with_opts(&kp.private_key, &[0u8; 8], Sm2EncryptOpts { mode: Sm2CipherMode::Asn1, uncompressed_c1_prefix: false })
+            .decrypt_with_opts(
+                &kp.private_key,
+                &[0u8; 8],
+                Sm2EncryptOpts {
+                    mode: Sm2CipherMode::Asn1,
+                    uncompressed_c1_prefix: false,
+                },
+            )
             .unwrap_err();
         assert_eq!(asn1.kind(), crate::ErrorKind::Auth);
     }
@@ -332,18 +353,39 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            eng.decrypt_with_opts(&kp.private_key, &ct, Sm2EncryptOpts { mode: Sm2CipherMode::Asn1, uncompressed_c1_prefix: false })
-                .unwrap(),
+            eng.decrypt_with_opts(
+                &kp.private_key,
+                &ct,
+                Sm2EncryptOpts {
+                    mode: Sm2CipherMode::Asn1,
+                    uncompressed_c1_prefix: false
+                }
+            )
+            .unwrap(),
             msg
         );
         let garbage = eng
-            .decrypt_with_opts(&kp.private_key, b"\x30\x00", Sm2EncryptOpts { mode: Sm2CipherMode::Asn1, uncompressed_c1_prefix: false })
+            .decrypt_with_opts(
+                &kp.private_key,
+                b"\x30\x00",
+                Sm2EncryptOpts {
+                    mode: Sm2CipherMode::Asn1,
+                    uncompressed_c1_prefix: false,
+                },
+            )
             .unwrap_err();
         assert_eq!(garbage.kind(), crate::ErrorKind::Auth);
         let mut bad = ct;
         *bad.last_mut().unwrap() ^= 1;
         let tamper = eng
-            .decrypt_with_opts(&kp.private_key, &bad, Sm2EncryptOpts { mode: Sm2CipherMode::Asn1, uncompressed_c1_prefix: false })
+            .decrypt_with_opts(
+                &kp.private_key,
+                &bad,
+                Sm2EncryptOpts {
+                    mode: Sm2CipherMode::Asn1,
+                    uncompressed_c1_prefix: false,
+                },
+            )
             .unwrap_err();
         assert_eq!(tamper.kind(), crate::ErrorKind::Auth);
     }
@@ -375,7 +417,14 @@ mod tests {
         let huge_c2 = vec![0u8; MAX_PLAINTEXT + 1];
         let ct = c1c3c2_parts_to_asn1(&[0u8; C1_LEN], &[0u8; C3_LEN], &huge_c2).unwrap();
         let err = eng
-            .decrypt_with_opts(&kp.private_key, &ct, Sm2EncryptOpts { mode: Sm2CipherMode::Asn1, uncompressed_c1_prefix: false })
+            .decrypt_with_opts(
+                &kp.private_key,
+                &ct,
+                Sm2EncryptOpts {
+                    mode: Sm2CipherMode::Asn1,
+                    uncompressed_c1_prefix: false,
+                },
+            )
             .unwrap_err();
         assert_eq!(err.kind(), crate::ErrorKind::Auth);
     }
