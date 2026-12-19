@@ -1,0 +1,101 @@
+# xhsm design v1.1 — deeper redesign after 1.0.0
+
+> **Status:** Plan for 1.1+; ranked backlog beyond design-v1 Phase D.  
+> **Baseline:** PHP **1.0.0** on `main` (PR #12) implements design-v1 D1–D5 / Phase C.  
+> **Constraints:** Binary-first; no Scenario revival; no fake anti-RE; opaque keys; KATs stay green.
+
+Related: [`design-v1.md`](./design-v1.md) (D1–D5 authority) · [`migration-v1.md`](./migration-v1.md) · [`threat-model.md`](./threat-model.md)
+
+---
+
+## 0. Why another pass
+
+1.0.0 fixed the **PHP public mind** (deleted static hex, Sig×Wire options, LowS default, `Profile::fromArray`). It did **not** finish Phase B/D:
+
+| design-v1 promise | After 1.0.0 |
+|-------------------|-------------|
+| `engine/` + swappable default | Missing — free functions only |
+| Kill welded `Format::{DerHex,…}` | Core still centers `Format`; `from_parts` rejects Binary/Base64Url |
+| `Wire::Binary` / Base64Url | Parseable, then `ERR_UNSUPPORTED` |
+| Streaming SM4 | Missing |
+| Split fat `sm2.rs` (~650 LOC) | Still one file |
+| Ciphertext / IV use `Wire` | Still hardcoded hex |
+| PHP binding &lt; 70% of 0.2.7 LOC | ~80% |
+| JS aligned to Sig×Wire + LowS | Still combined `der-hex`… |
+| examples `_shared` | Still copy-paste helpers |
+
+**Phase A–C covered the cut; not the reshape.**
+
+---
+
+## 1. Harder principles (on top of P1–P6)
+
+| # | Rule |
+|---|------|
+| **P7** | Every on-wire blob (sig, digest, **ciphertext, IV**) uses the same `Wire` vocabulary |
+| **P8** | Core crypto consumes `SigEncoding` + raw bytes; Wire lives only at codec boundaries |
+| **P9** | `Default` impls match documented safe defaults (`LowS`, SM4 `Gcm`) |
+
+Still refuse: Scenario, Packagist framework SDKs, string obfuscation “anti-RE”, permanent dual APIs, env/Redis inside the extension.
+
+---
+
+## 2. Ranked destructive backlog
+
+| Rank | Item | Break | Notes |
+|------|------|-------|-------|
+| **R1** | Ship `Wire::Binary` + `Wire::Base64Url` for signatures | Additive | Classic Phase D |
+| **R2** | SM4 + SM2-PKE ciphertext/IV honor `wire` (default Hex) | Soft | Closes P7 lie |
+| **R3** | Core path is `SigEncoding`×`WireEncoding`; `Format` = legacy alias only | Core | Unweld |
+| **R4** | Thin `engine::{Sm2,Sm3,Sm4}` traits + Default backends | Additive | Backend swap hook |
+| **R5** | SM4-CTR streaming (core + PHP); GCM stream later | Additive | Large payloads |
+| R6 | Align `Sm2SigPolicy` / `Sm4Options` `Default` | Soft | Footgun fix |
+| R7 | Split `sm2.rs` → sign / pke / keygen | None | Readability |
+| R8 | Gated `export(Encoding)`; deprecate bare `toHex` | **Hard** | P3 — target 1.2 |
+| R9 | Profile reject unknown keys; core `profile.rs`; align FastAdmin `alg` | Soft | Schema honesty |
+| R10 | `__debugInfo` redact; deny serialization | Soft | Defense in depth |
+| R11 | JS: Sig×Wire + Base64Url/Binary + LowS; CI runs tests | JS break | Interop |
+| R12 | `examples/_shared`; stop per-call hex import in helpers | Docs | DX |
+| R13 | Extract `kat/`; unify dual SM3 digesters | None | Auditability |
+| R14 | Real backend features (`engine-libsm` / rustcrypto) | Feature | 1.2+ |
+| R15 | Remove or quarantine `docs/archive/trae` | Docs | Noise |
+| R16 | SM9 in-memory only, default off | Feature | Not in 1.1 |
+| — | Scenario / fake anti-RE / official Packagist SDKs | — | **Permanent no** |
+
+---
+
+## 3. Tranche 1.1.0 (implement now)
+
+**In:** R1–R5, plus cheap R6/R10 if clean. Workspace version **1.1.0**.
+
+**Out:** R8 export gate, R11 JS rewrite, R12 examples fold, R14 backend features, R16 SM9.
+
+### Success checks
+
+1. Sign/verify roundtrip with `wire => BINARY` and `BASE64_URL`.
+2. SM4 encrypt with `wire => BINARY` returns raw bytes (not hex).
+3. `cargo test -p xhsm-core` KATs green; PHP smoke covers Binary.
+4. `engine` module exists; Default delegates current implementations.
+5. CTR stream output matches one-shot CTR for same key/iv/plaintext.
+
+---
+
+## 4. Queued after 1.1
+
+1. **1.2 security surface:** R8 export gating, R9 Profile unknown keys, finish R10.  
+2. **Interop:** R11 JS + CI.  
+3. **Hygiene:** R7 split, R12 `_shared`, R13 `kat/`, R15 archive.  
+4. **Backends:** R14 when a second implementation is real.
+
+---
+
+## 5. Migration sketch (1.0 → 1.1)
+
+| 1.0 | 1.1 |
+|-----|-----|
+| `Wire::HEX` / `BASE64` only | + `BINARY`, `BASE64_URL` |
+| Ciphertext always hex | Optional `'wire' => Wire::*` on encrypt/decrypt (default Hex) |
+| No streaming | `Xhsm\Sm4Ctr` (name may be `Sm4::ctrStream`) for CTR |
+| — | No required code change if you keep defaults |
+
+Full table lands in CHANGELOG / a short `migration-v1.1` note with the impl PR.

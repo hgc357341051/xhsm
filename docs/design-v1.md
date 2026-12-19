@@ -1,6 +1,7 @@
 # xhsm v1 破坏性重构设计
 
-> **状态：** D1–D5 已拍板；实现见 PHP **1.0.0**（本文件保留为权威设计）  
+> **状态：** D1–D5 已拍板；实现见 PHP **1.0.0**（本文件保留为 D1–D5 权威）  
+> **后续：** Phase D 深化与更深破坏见 [`design-v1.1.md`](./design-v1.1.md)  
 > **任务：** XHS-7  
 > **目标：** 一次砍到正确形状 —— 更简单、更安全、更可组合；不为兼容保留第二套心智。
 
@@ -166,7 +167,7 @@ $ct  = $key->encrypt($iv, $jsonBinary, [
 | **A** 冻结减负 | 0.2.x maintenance；README/examples 全面改 handle；stubs `@deprecated` hex API | 文档 only |
 | **B** Core 整形 | Engine trait；Format 正交（PHP 仍映射旧常量）；拆文件；GCM 引擎二选一写死 | 内部 |
 | **C** PHP 1.0.0 | 删静态 hex；`Sig`/`Wire`；KeyPair only；verify 默认 LowS；`migration-v1.md` | **对外破坏** |
-| **D** 1.1+ | `Wire::Binary`；流式 SM4；backend feature；SM9 仅内存且默认 off | 增量 |
+| **D** 1.1+ | `Wire::Binary`；流式 SM4；backend feature；SM9 仅内存且默认 off | 增量 — **细化 backlog 见 [`design-v1.1.md`](./design-v1.1.md)** |
 
 ---
 
