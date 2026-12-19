@@ -1,5 +1,9 @@
 const { base64ToHex, base64UrlToHex, binaryToHex } = require('./codec')
 
+// SM2 curve order n (GB/T 32918.1). Low-s means s <= n/2.
+const SM2_N = BigInt('0xFFFFFFFEFFFFFFFFFFFFFFFFFFFFFFFF7203DF6E21C6052B53BBF40939D54123')
+const SM2_HALF_N = SM2_N >> 1n
+
 /**
  * Create verifySignature (inject sm2 implementation).
  * @param {object} sm2 - sm-crypto sm2 object
@@ -12,6 +16,8 @@ function createVerify(sm2) {
    * Preferred (1.2+): `{ sig: 'DER'|'RAW', wire: 'HEX'|'BASE64'|'BASE64URL'|'BINARY', policy?, userId? }`
    * Legacy: `{ format: 'der-hex'|'raw-hex'|'der-base64'|'raw-base64' }`
    *
+   * Default `policy` is `LOW_S` (reject high-s malleants), matching PHP xhsm.
+   *
    * @param {string|Uint8Array} msg
    * @param {string|Uint8Array} sig
    * @param {string} publicKey hex public key (with or without 04)
@@ -20,7 +26,7 @@ function createVerify(sm2) {
    */
   function verifySignature(msg, sig, publicKey, options) {
     options = options || {}
-    const userId = options.userId || '1234567812345678'
+    const userId = options.userId || options.user_id || '1234567812345678'
     const policy = String(options.policy || options.sigPolicy || 'LOW_S').toUpperCase()
     const { isDer, wire } = resolveEncoding(options)
 
@@ -37,7 +43,17 @@ function createVerify(sm2) {
     } else if (wire === 'BINARY') {
       sigHex = binaryToHex(sig)
     } else {
-      throw new Error("unsupported wire encoding")
+      throw new Error('unsupported wire encoding')
+    }
+
+    if (policy === 'LOW_S' || policy === 'LOWS') {
+      let highS
+      try {
+        highS = signatureIsHighS(sigHex, isDer)
+      } catch (_) {
+        return false
+      }
+      if (highS) return false
     }
 
     const ok = sm2.doVerifySignature(msg, sigHex, publicKey, {
@@ -45,15 +61,7 @@ function createVerify(sm2) {
       der: isDer,
       userId: userId,
     })
-    if (!ok) return false
-
-    // Best-effort LowS: sm-crypto does not expose s; document that LowS is
-    // enforced server-side. Client rejects only when policy is LOW_S and peer
-    // advertised high-s malleants via optional options.highS === true.
-    if ((policy === 'LOW_S' || policy === 'LOWS') && options.highS === true) {
-      return false
-    }
-    return true
+    return !!ok
   }
   return verifySignature
 }
@@ -76,7 +84,7 @@ function resolveEncoding(options) {
             : wire === 'BINARY' || wire === 'RAWBYTES'
               ? 'BINARY'
               : null
-    if (!w) throw new Error("options.wire must be HEX|BASE64|BASE64URL|BINARY")
+    if (!w) throw new Error('options.wire must be HEX|BASE64|BASE64URL|BINARY')
     return { isDer, wire: w }
   }
 
@@ -97,4 +105,85 @@ function resolveEncoding(options) {
   }
 }
 
-module.exports = { createVerify }
+function hexToBytes(hex) {
+  const s = String(hex).replace(/\s+/g, '')
+  if (s.length % 2 !== 0 || (s.length > 0 && !/^[0-9a-fA-F]+$/.test(s))) {
+    throw new Error('invalid hex encoding')
+  }
+  const out = new Uint8Array(s.length / 2)
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(s.substr(i * 2, 2), 16)
+  }
+  return out
+}
+
+function bytesToHex(bytes) {
+  let out = ''
+  for (let i = 0; i < bytes.length; i++) {
+    out += (bytes[i] & 0xff).toString(16).padStart(2, '0')
+  }
+  return out
+}
+
+/** Extract 32-byte big-endian s from RAW (64B) or DER SEQUENCE{r,s}. */
+function extractS(sigHex, isDer) {
+  const bytes = hexToBytes(sigHex)
+  if (!isDer) {
+    if (bytes.length !== 64) throw new Error('RAW signature must be 64 bytes')
+    return BigInt('0x' + bytesToHex(bytes.subarray(32, 64)))
+  }
+  let i = 0
+  if (bytes[i++] !== 0x30) throw new Error('invalid DER signature')
+  i = skipLen(bytes, i)
+  // r
+  if (bytes[i++] !== 0x02) throw new Error('invalid DER signature')
+  const rLen = readLen(bytes, i)
+  i = rLen.next
+  i += rLen.len
+  // s
+  if (bytes[i++] !== 0x02) throw new Error('invalid DER signature')
+  const sLen = readLen(bytes, i)
+  i = sLen.next
+  if (sLen.len < 1 || i + sLen.len > bytes.length) throw new Error('invalid DER signature')
+  let sBytes = bytes.subarray(i, i + sLen.len)
+  // Strip leading zero padding used for positive INTEGER encoding.
+  while (sBytes.length > 1 && sBytes[0] === 0x00) {
+    sBytes = sBytes.subarray(1)
+  }
+  if (sBytes.length === 0 || sBytes.length > 32) throw new Error('invalid DER s')
+  return BigInt('0x' + bytesToHex(sBytes))
+}
+
+function readLen(bytes, i) {
+  if (i >= bytes.length) throw new Error('invalid DER length')
+  const first = bytes[i++]
+  if (first < 0x80) return { len: first, next: i }
+  const n = first & 0x7f
+  if (n === 0 || n > 2 || i + n > bytes.length) throw new Error('invalid DER length')
+  let len = 0
+  for (let k = 0; k < n; k++) len = (len << 8) | bytes[i++]
+  return { len, next: i }
+}
+
+function skipLen(bytes, i) {
+  return readLen(bytes, i).next
+}
+
+function signatureIsHighS(sigHex, isDer) {
+  const s = extractS(sigHex, isDer)
+  return s > SM2_HALF_N
+}
+
+/** Build RAW hex with s' = n - s (for tests / malleability demos). */
+function negateSRawHex(rawHex) {
+  const bytes = hexToBytes(rawHex)
+  if (bytes.length !== 64) throw new Error('RAW signature must be 64 bytes')
+  const s = BigInt('0x' + bytesToHex(bytes.subarray(32, 64)))
+  const sNeg = SM2_N - s
+  let hex = sNeg.toString(16)
+  if (hex.length > 64) throw new Error('s out of range')
+  hex = hex.padStart(64, '0')
+  return bytesToHex(bytes.subarray(0, 32)) + hex
+}
+
+module.exports = { createVerify, signatureIsHighS, negateSRawHex, SM2_N, SM2_HALF_N }

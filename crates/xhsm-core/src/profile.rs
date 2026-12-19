@@ -49,7 +49,7 @@ pub fn validate(map: &BTreeMap<String, ProfileValue>) -> Result<Profile> {
         }
     };
 
-    for key in map.keys() {
+    for (key, val) in map.iter() {
         let k = key.as_str();
         if k == "kind" {
             continue; // alias of alg
@@ -57,19 +57,58 @@ pub fn validate(map: &BTreeMap<String, ProfileValue>) -> Result<Profile> {
         if !allowed.contains(&k) {
             return Err(Error::invalid_param("profile contains unknown key"));
         }
+        // Known keys must be string or bool — reject ints/arrays/null that would be skipped.
+        if matches!(val, ProfileValue::Other) {
+            return Err(Error::invalid_param(
+                "profile value must be string or bool for known keys",
+            ));
+        }
     }
 
     match alg.as_str() {
         "sm4" => validate_sm4(map)?,
         "sm2_sign" => validate_sm2_sign(map)?,
         "sm2_pke" => validate_sm2_pke(map)?,
-        _ => unreachable!(),
+        _ => {
+            return Err(Error::invalid_param(
+                "alg must be sm4, sm2_sign, or sm2_pke",
+            ))
+        }
     }
 
     Ok(Profile { alg })
 }
 
+fn require_str_if_present(map: &BTreeMap<String, ProfileValue>, key: &str) -> Result<()> {
+    match map.get(key) {
+        None | Some(ProfileValue::Str(_)) => Ok(()),
+        Some(ProfileValue::Bool(_)) => Err(Error::invalid_param(
+            "profile string field must not be bool",
+        )),
+        Some(ProfileValue::Other) => Err(Error::invalid_param(
+            "profile value must be string or bool for known keys",
+        )),
+    }
+}
+
+fn require_bool_if_present(map: &BTreeMap<String, ProfileValue>, key: &str) -> Result<()> {
+    match map.get(key) {
+        None | Some(ProfileValue::Bool(_)) => Ok(()),
+        Some(ProfileValue::Str(_)) => Err(Error::invalid_param(
+            "profile bool field must not be string",
+        )),
+        Some(ProfileValue::Other) => Err(Error::invalid_param(
+            "profile value must be string or bool for known keys",
+        )),
+    }
+}
+
 fn validate_sm4(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
+    require_str_if_present(map, "mode")?;
+    require_str_if_present(map, "wire")?;
+    require_str_if_present(map, "key_env")?;
+    require_str_if_present(map, "aad")?;
+    require_bool_if_present(map, "allowInsecureEcb")?;
     if let Some(m) = map.get("mode").and_then(|v| v.as_str()) {
         let mode = Sm4Mode::parse(m)?;
         if mode == Sm4Mode::Ecb {
@@ -96,6 +135,20 @@ fn validate_sm4(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
 }
 
 fn validate_sm2_sign(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
+    for k in [
+        "sig",
+        "wire",
+        "policy",
+        "sigPolicy",
+        "fmt",
+        "format",
+        "user_id",
+        "userId",
+        "sk_env",
+        "pk_env",
+    ] {
+        require_str_if_present(map, k)?;
+    }
     if let Some(s) = map.get("sig").and_then(|v| v.as_str()) {
         SigEncoding::parse(s)?;
     }
@@ -120,6 +173,9 @@ fn validate_sm2_sign(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
 }
 
 fn validate_sm2_pke(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
+    for k in ["mode", "wire", "sk_env", "pk_env"] {
+        require_str_if_present(map, k)?;
+    }
     if let Some(m) = map.get("mode").and_then(|v| v.as_str()) {
         Sm2CipherMode::parse(m)?;
     }
@@ -182,6 +238,14 @@ mod tests {
     #[test]
     fn rejects_ecb_without_flag() {
         let m = str_map(&[("alg", "sm4"), ("mode", "ECB")]);
+        assert!(validate(&m).is_err());
+    }
+
+    #[test]
+    fn rejects_wrong_typed_known_key() {
+        let mut m = BTreeMap::new();
+        m.insert("alg".into(), ProfileValue::Str("sm4".into()));
+        m.insert("mode".into(), ProfileValue::Other);
         assert!(validate(&m).is_err());
     }
 }

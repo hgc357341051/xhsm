@@ -124,6 +124,27 @@ console.log('--- sig×wire 等价于 format ---')
   check('sig=RAW wire=BASE64 → true', ok2, true)
 }
 
+// ---------- 7. LowS rejects high-s (matches PHP default) ----------
+// Historical high-s DER vector (still verifies under PERMISSIVE with sm-crypto).
+// Note: RAW (r, n-s) malleants are NOT accepted by sm-crypto's SM2 verify.
+console.log('--- LowS rejects high-s malleant ---')
+{
+  const { signatureIsHighS } = require('../src/verify')
+  const highDer =
+    '3046022100af7db4ae0e2d28e4166907b86a4f0d1a4cb0f390b0325012be8ad965f2b02ae9022100f24f1936a6850c940340daed1a7a9d5b198f36c11e56e0896e4d4e09fd37861f'
+  check('fixture high-s der', signatureIsHighS(highDer, true), true)
+  const okLow = verifySignature(data, highDer, PK, { sig: 'DER', wire: 'HEX', policy: 'LOW_S' })
+  check('HIGH_S under LOW_S → false', okLow, false)
+  const okPerm = verifySignature(data, highDer, PK, {
+    sig: 'DER',
+    wire: 'HEX',
+    policy: 'PERMISSIVE',
+  })
+  check('HIGH_S under PERMISSIVE → true', okPerm, true)
+  const okDefault = verifySignature(data, SIGS['raw-hex'], PK, { sig: 'RAW', wire: 'HEX' })
+  check('normal low-s default → true', okDefault, true)
+}
+
 // ---------- 总结 ----------
 const total = pass + fail
 console.log('-----')

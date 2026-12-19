@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.2.0 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.2.1 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -104,6 +104,10 @@ namespace Xhsm {
         public static function fromHex(string $hex): self {}
         public static function import(string $encoding, string $material): self {}
         public function export(string $encoding): string {}
+        /** @deprecated Prefer export(Encoding::HEX) */
+        public function toHex(): string {}
+        /** Incremental SM4-CTR from opaque key + hex IV. */
+        public function ctrStream(string $ivHex): Sm4Ctr {}
         /** @param array<string,mixed>|null $options mode, aad, allowInsecureEcb, wire (default mode GCM, wire Hex) */
         public function encrypt(string $ivHex, string $data, ?array $options = null): string {}
         public function decrypt(string $ivHex, string $data, ?array $options = null): string {}

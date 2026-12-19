@@ -1,6 +1,8 @@
 # xhsm-verify
 
-Frontend SM2 **verify-only** helper for PHP [xhsm](../..) 0.2. Converts Format encodings and calls `sm-crypto` / `miniprogram-sm-crypto`.
+Frontend SM2 **verify-only** helper for PHP [xhsm](../..) **≥ 1.2**. Converts Sig×Wire encodings and calls `sm-crypto` / `miniprogram-sm-crypto`.
+
+Default **LowS** policy matches PHP: signatures with `s > n/2` verify `false`.
 
 ## Install
 
@@ -10,22 +12,28 @@ npm install sm-crypto            # web / Node
 # or: npm install miniprogram-sm-crypto
 ```
 
-## API (positional — matches `index.d.ts`)
+## API
 
 ```js
 const { verifySignature } = require('xhsm-verify/web');
 
+// Preferred (1.2+)
 const ok = verifySignature(
-  'hello',                 // msg — same bytes as PHP signed
-  sig,                     // hex or base64 depending on format
-  '04....',                // public key hex
-  { format: 'der-hex', userId: '1234567812345678' }
+  'hello',
+  sig,
+  '04....',
+  { sig: 'DER', wire: 'HEX', policy: 'LOW_S', userId: '1234567812345678' }
 );
+
+// Legacy combined format still accepted
+verifySignature(msg, sig, pk, { format: 'der-hex' });
 ```
 
-`format`: `der-hex` | `raw-hex` | `der-base64` | `raw-base64` (same names as `Xhsm\Format`, kebab-case).
+`wire`: `HEX` | `BASE64` | `BASE64URL` | `BINARY`  
+`sig`: `DER` | `RAW`  
+`policy`: `LOW_S` (default) | `PERMISSIVE`
 
-Also: `base64ToHex` / `hexToBase64` — **strict** (illegal chars / odd hex throw).
+Also: `base64ToHex` / `hexToBase64` / `base64UrlToHex` / `binaryToHex` — **strict**.
 
 ## Entries
 
@@ -36,8 +44,8 @@ Also: `base64ToHex` / `hexToBase64` — **strict** (illegal chars / odd hex thro
 
 ## Vectors
 
-`test/vectors.json` has **no private keys**. Each Format sample may be an independent signature (not four encodings of one).
+`test/vectors.json` has **no private keys**.
 
 ## Not in scope
 
-Encrypt/decrypt — verify only.
+Encrypt/decrypt — verify only. Align SM2-PKE peers with `docs/interop.md` (C1 **64B**, no `04`).
