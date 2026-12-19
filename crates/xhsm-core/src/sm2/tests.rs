@@ -56,9 +56,11 @@ fn gmssl_style_c1_prefix_decrypt_roundtrip() {
 fn gmssl_style_prefix_tamper_still_auth() {
     use super::pke::with_uncompressed_c1_prefix;
     let kp = generate_keypair().unwrap();
-    let mut peer =
-        with_uncompressed_c1_prefix(&encrypt(&kp.public_key, b"x", Sm2CipherMode::C1C3C2).unwrap(), Sm2CipherMode::C1C3C2)
-            .unwrap();
+    let mut peer = with_uncompressed_c1_prefix(
+        &encrypt(&kp.public_key, b"x", Sm2CipherMode::C1C3C2).unwrap(),
+        Sm2CipherMode::C1C3C2,
+    )
+    .unwrap();
     // Flip a byte inside C3 region (after 04 + 64 C1).
     peer[1 + 64 + 1] ^= 0x01;
     let err = decrypt_auto(&kp.private_key, &peer, Sm2CipherMode::C1C3C2).unwrap_err();
