@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.2.0 — Split SM2, export gate, Profile harden, JS Sig×Wire
+
+Implements design-v1.1 R7–R13 + R15 (R14 backend features deferred; R16 SM9 skipped).
+
+### Added
+
+- `Xhsm\Encoding` + `Key::export(Encoding::HEX)` (explicit export)
+- Core `profile` validator; PHP `Profile::fromArray` rejects **unknown keys**; accepts `kind` as `alg` alias
+- Key `__serialize` / `__sleep` deny (R10 finish)
+- `xhsm-verify` `sig`×`wire` (+ Base64Url/Binary) with legacy `format` still accepted; CI runs `npm test`
+- `examples/_shared/XhsmCrypto.php`; framework helpers require it
+- Core `kat/` module (SM4-GCM vectors); SM2-PKE uses RustCrypto SM3 (unified digester)
+
+### Changed
+
+- Split `sm2.rs` → `sm2/{keygen,sign,pke,tests}.rs`
+- FastAdmin sample profiles use `alg` + orthogonal `sig`/`wire`
+- Quarantine note for `docs/archive/trae`
+- Workspace version **1.2.0**
+
+### Deprecated
+
+- Bare `toHex()` — prefer `export('HEX')`
+
 ## 1.1.0 — Wire::Binary / Base64Url, engines, CTR stream
 
 Implements design-v1.1 tranche R1–R5 (+ cheap R6/R10). See [`docs/design-v1.1.md`](docs/design-v1.1.md).

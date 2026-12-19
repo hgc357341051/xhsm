@@ -1,0 +1,180 @@
+use libsm::sm2::ecc::EccCtx;
+use libsm::sm2::signature::{SigCtx, Signature};
+
+use super::keygen::{load_pk, load_sk};
+use super::pke::MIN_CIPHER_LEN;
+use super::sign::signature_is_high_s;
+use super::*;
+use crate::asn1;
+use crate::format::{SigEncoding, Sm2CipherMode, Sm2SigPolicy};
+use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
+
+#[test]
+fn keygen_sign_verify_der_raw() {
+    let kp = generate_keypair().unwrap();
+    let msg = b"xhsm-0.2";
+    let der = sign(&kp.private_key, msg, SigEncoding::Der).unwrap();
+    assert!(!der.is_empty());
+    assert!(verify(&kp.public_key, msg, &der, SigEncoding::Der).unwrap());
+
+    let raw = sign(&kp.private_key, msg, SigEncoding::Raw).unwrap();
+    assert_eq!(raw.len(), 64);
+    assert!(verify(&kp.public_key, msg, &raw, SigEncoding::Raw).unwrap());
+    assert!(!verify(&kp.public_key, b"other", &raw, SigEncoding::Raw).unwrap());
+}
+
+#[test]
+fn encrypt_decrypt_roundtrip_and_modes() {
+    let kp = generate_keypair().unwrap();
+    let msg = b"\x00leading-zero-binary\xff";
+    for mode in [
+        Sm2CipherMode::C1C3C2,
+        Sm2CipherMode::C1C2C3,
+        Sm2CipherMode::Asn1,
+    ] {
+        let ct = encrypt(&kp.public_key, msg, mode).unwrap();
+        let pt = decrypt_auto(&kp.private_key, &ct, mode).unwrap();
+        assert_eq!(pt, msg, "mode {:?}", mode);
+    }
+}
+
+#[test]
+fn empty_plaintext_allowed() {
+    let kp = generate_keypair().unwrap();
+    let ct = encrypt(&kp.public_key, b"", Sm2CipherMode::C1C3C2).unwrap();
+    assert_eq!(ct.len(), MIN_CIPHER_LEN);
+    let pt = decrypt_auto(&kp.private_key, &ct, Sm2CipherMode::C1C3C2).unwrap();
+    assert!(pt.is_empty());
+}
+
+#[test]
+fn short_ciphertext_errors_not_panic() {
+    let kp = generate_keypair().unwrap();
+    let err = decrypt_auto(&kp.private_key, &[0u8; 10], Sm2CipherMode::C1C3C2).unwrap_err();
+    assert_eq!(err.kind(), crate::error::ErrorKind::Decode);
+}
+
+#[test]
+fn c3_tamper_fails_auth() {
+    let kp = generate_keypair().unwrap();
+    let mut ct = encrypt(&kp.public_key, b"secret", Sm2CipherMode::C1C3C2).unwrap();
+    ct[70] ^= 0x01; // flip a C3 byte
+    let err = decrypt_auto(&kp.private_key, &ct, Sm2CipherMode::C1C3C2).unwrap_err();
+    assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
+}
+
+#[test]
+fn c2_tamper_fails_auth() {
+    let kp = generate_keypair().unwrap();
+    let mut ct = encrypt(&kp.public_key, b"secret", Sm2CipherMode::C1C3C2).unwrap();
+    let last = ct.len() - 1;
+    ct[last] ^= 0x01;
+    let err = decrypt_auto(&kp.private_key, &ct, Sm2CipherMode::C1C3C2).unwrap_err();
+    assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
+}
+
+#[test]
+fn rejects_compressed_pubkey() {
+    match Sm2PublicKey::from_hex(
+        "02a0b1c2d3e4f5060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    ) {
+        Err(err) => assert_eq!(err.kind(), crate::error::ErrorKind::InvalidKey),
+        Ok(_) => panic!("expected invalid compressed key"),
+    }
+}
+
+#[test]
+fn rejects_short_private_key() {
+    match Sm2PrivateKey::from_hex("ab") {
+        Err(err) => assert_eq!(err.kind(), crate::error::ErrorKind::InvalidKey),
+        Ok(_) => panic!("expected invalid short key"),
+    }
+}
+
+#[test]
+fn custom_user_id_roundtrip() {
+    let kp = generate_keypair().unwrap();
+    let msg = b"uid-test";
+    let sig = sign_with_id(&kp.private_key, msg, "Alice", SigEncoding::Der).unwrap();
+    assert!(verify_with_id(&kp.public_key, msg, &sig, "Alice", SigEncoding::Der).unwrap());
+    assert!(!verify_with_id(&kp.public_key, msg, &sig, "Bob", SigEncoding::Der).unwrap());
+}
+
+#[test]
+fn verify_bad_sig_is_false_not_err() {
+    let kp = generate_keypair().unwrap();
+    let mut sig = sign(&kp.private_key, b"msg", SigEncoding::Raw).unwrap();
+    sig[0] ^= 0xff;
+    // Still parseable RAW → Ok(false), not Err(Decode).
+    assert!(!verify(&kp.public_key, b"msg", &sig, SigEncoding::Raw).unwrap());
+}
+
+#[test]
+fn verify_unparseable_der_is_err() {
+    let kp = generate_keypair().unwrap();
+    let err = verify(&kp.public_key, b"msg", b"\x30\x01", SigEncoding::Der).unwrap_err();
+    assert_eq!(err.kind(), crate::error::ErrorKind::Decode);
+}
+
+#[test]
+fn default_sign_emits_low_s() {
+    let kp = generate_keypair().unwrap();
+    for _ in 0..8 {
+        let raw = sign(&kp.private_key, b"low-s", SigEncoding::Raw).unwrap();
+        let der = asn1::raw_to_der(&raw).unwrap();
+        let sig = Signature::der_decode(&der).unwrap();
+        assert!(!signature_is_high_s(&sig));
+    }
+}
+
+#[test]
+fn low_s_verify_policy_rejects_high_s_component() {
+    let kp = generate_keypair().unwrap();
+    let msg = b"policy";
+    let ctx = SigCtx::new();
+    let sk_n = load_sk(&kp.private_key).unwrap();
+    let pk_pt = load_pk(&kp.public_key).unwrap();
+    let digest = ctx.hash(DEFAULT_USER_ID, &pk_pt, msg).unwrap();
+    let mut high_raw: Option<Vec<u8>> = None;
+    for _ in 0..256 {
+        let sig = ctx.sign_raw(&digest, &sk_n).unwrap();
+        if signature_is_high_s(&sig) {
+            high_raw = Some(asn1::der_to_raw(&sig.der_encode()).unwrap());
+            break;
+        }
+    }
+    let high_raw = high_raw.expect("expected high-s signature within 256 sign_raw attempts");
+    assert!(verify_with_policy(
+        &kp.public_key,
+        msg,
+        &high_raw,
+        SigEncoding::Raw,
+        Sm2SigPolicy::Permissive,
+    )
+    .unwrap());
+    assert!(!verify_with_policy(
+        &kp.public_key,
+        msg,
+        &high_raw,
+        SigEncoding::Raw,
+        Sm2SigPolicy::LowS,
+    )
+    .unwrap());
+}
+
+#[test]
+fn sm2_n_minus_s_malleability_check() {
+    let kp = generate_keypair().unwrap();
+    let msg = b"check";
+    let ctx = SigCtx::new();
+    let sk_n = load_sk(&kp.private_key).unwrap();
+    let pk_pt = load_pk(&kp.public_key).unwrap();
+    let digest = ctx.hash(DEFAULT_USER_ID, &pk_pt, msg).unwrap();
+    let sig = ctx.sign_raw(&digest, &sk_n).unwrap();
+    assert!(ctx.verify_raw(&digest, &pk_pt, &sig).unwrap());
+    let curve = EccCtx::new();
+    let n = curve.get_n();
+    let alt_s = n - sig.get_s();
+    let alt = Signature::new(sig.get_r().to_bytes_be().as_slice(), &alt_s.to_bytes_be());
+    assert!(!ctx.verify_raw(&digest, &pk_pt, &alt).unwrap());
+}

@@ -1,0 +1,187 @@
+//! Profile schema validation (pure data — no env I/O).
+
+use crate::error::{Error, Result};
+use crate::format::{Format, SigEncoding, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding};
+use std::collections::BTreeMap;
+
+/// Allowed keys per `alg` (plus shared advisory env keys).
+const SM4_KEYS: &[&str] = &["alg", "mode", "key_env", "aad", "allowInsecureEcb", "wire"];
+const SM2_SIGN_KEYS: &[&str] = &[
+    "alg",
+    "sig",
+    "wire",
+    "policy",
+    "sigPolicy",
+    "fmt",
+    "format",
+    "user_id",
+    "userId",
+    "sk_env",
+    "pk_env",
+];
+const SM2_PKE_KEYS: &[&str] = &["alg", "mode", "wire", "sk_env", "pk_env"];
+
+/// Validated profile snapshot (algorithm + accepted fields).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    pub alg: String,
+}
+
+/// Validate a string-key map. Rejects unknown keys and illegal combinations.
+///
+/// Accepts `alg` or legacy alias `kind` (normalized to `alg`).
+pub fn validate(map: &BTreeMap<String, ProfileValue>) -> Result<Profile> {
+    let alg = map
+        .get("alg")
+        .or_else(|| map.get("kind"))
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| Error::invalid_param("profile requires string key alg"))?
+        .to_ascii_lowercase();
+
+    let allowed = match alg.as_str() {
+        "sm4" => SM4_KEYS,
+        "sm2_sign" => SM2_SIGN_KEYS,
+        "sm2_pke" => SM2_PKE_KEYS,
+        _ => {
+            return Err(Error::invalid_param(
+                "alg must be sm4, sm2_sign, or sm2_pke",
+            ))
+        }
+    };
+
+    for key in map.keys() {
+        let k = key.as_str();
+        if k == "kind" {
+            continue; // alias of alg
+        }
+        if !allowed.contains(&k) {
+            return Err(Error::invalid_param("profile contains unknown key"));
+        }
+    }
+
+    match alg.as_str() {
+        "sm4" => validate_sm4(map)?,
+        "sm2_sign" => validate_sm2_sign(map)?,
+        "sm2_pke" => validate_sm2_pke(map)?,
+        _ => unreachable!(),
+    }
+
+    Ok(Profile { alg })
+}
+
+fn validate_sm4(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
+    if let Some(m) = map.get("mode").and_then(|v| v.as_str()) {
+        let mode = Sm4Mode::parse(m)?;
+        if mode == Sm4Mode::Ecb {
+            let allow = map
+                .get("allowInsecureEcb")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            if !allow {
+                return Err(Error::invalid_param(
+                    "sm4 ECB profile requires allowInsecureEcb=true",
+                ));
+            }
+        }
+    }
+    if let Some(w) = map.get("wire").and_then(|v| v.as_str()) {
+        WireEncoding::parse(w)?;
+    }
+    if let Some(k) = map.get("key_env").and_then(|v| v.as_str()) {
+        if k.is_empty() {
+            return Err(Error::invalid_param("key_env must be non-empty when set"));
+        }
+    }
+    Ok(())
+}
+
+fn validate_sm2_sign(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
+    if let Some(s) = map.get("sig").and_then(|v| v.as_str()) {
+        SigEncoding::parse(s)?;
+    }
+    if let Some(w) = map.get("wire").and_then(|v| v.as_str()) {
+        WireEncoding::parse(w)?;
+    }
+    if let Some(p) = map
+        .get("policy")
+        .or_else(|| map.get("sigPolicy"))
+        .and_then(|v| v.as_str())
+    {
+        Sm2SigPolicy::parse(p)?;
+    }
+    if let Some(fmt) = map
+        .get("fmt")
+        .or_else(|| map.get("format"))
+        .and_then(|v| v.as_str())
+    {
+        Format::parse(fmt)?;
+    }
+    Ok(())
+}
+
+fn validate_sm2_pke(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
+    if let Some(m) = map.get("mode").and_then(|v| v.as_str()) {
+        Sm2CipherMode::parse(m)?;
+    }
+    if let Some(w) = map.get("wire").and_then(|v| v.as_str()) {
+        WireEncoding::parse(w)?;
+    }
+    Ok(())
+}
+
+/// Loose value for schema validation (strings / bools only).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ProfileValue {
+    Str(String),
+    Bool(bool),
+    Other,
+}
+
+impl ProfileValue {
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Self::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            Self::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn str_map(pairs: &[(&str, &str)]) -> BTreeMap<String, ProfileValue> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), ProfileValue::Str(v.to_string())))
+            .collect()
+    }
+
+    #[test]
+    fn accepts_alg_and_kind_alias() {
+        let m = str_map(&[("kind", "sm4"), ("mode", "GCM")]);
+        assert_eq!(validate(&m).unwrap().alg, "sm4");
+    }
+
+    #[test]
+    fn rejects_unknown_key() {
+        let m = str_map(&[("alg", "sm4"), ("mode", "GCM"), ("nope", "x")]);
+        assert_eq!(
+            validate(&m).unwrap_err().kind(),
+            crate::error::ErrorKind::InvalidParam
+        );
+    }
+
+    #[test]
+    fn rejects_ecb_without_flag() {
+        let m = str_map(&[("alg", "sm4"), ("mode", "ECB")]);
+        assert!(validate(&m).is_err());
+    }
+}

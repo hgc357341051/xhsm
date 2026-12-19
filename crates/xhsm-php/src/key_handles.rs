@@ -13,6 +13,12 @@ use crate::util::{sm2_pk_hex, sm2_sk_hex, sm4_key_hex};
 
 const REDACTED: &str = "[xhsm: redacted]";
 
+fn export_denied() -> PhpException {
+    map_err(xhsm_core::Error::unsupported(
+        "key serialization is denied; use export('HEX') explicitly",
+    ))
+}
+
 #[derive(Clone)]
 #[php_class]
 #[php(name = "Xhsm\\Sm2KeyPair")]
@@ -59,11 +65,7 @@ pub struct Sm4KeyHandle {
 impl Sm2PrivateKeyHandle {
     #[php(name = "fromHex")]
     pub fn from_hex(hex: String) -> Result<Self, PhpException> {
-        guard(|| {
-            Ok(Self {
-                inner: sm2_sk_hex(&hex)?,
-            })
-        })
+        Self::import("HEX".into(), hex)
     }
 
     #[php(name = "import")]
@@ -73,14 +75,25 @@ impl Sm2PrivateKeyHandle {
                 inner: sm2_sk_hex(&material)?,
             }),
             _ => Err(map_err(xhsm_core::Error::invalid_param(
-                "unsupported key encoding (use HEX)",
+                "unsupported key encoding (use Encoding::HEX)",
             ))),
         })
     }
 
+    /// Explicit export (P3). Prefer this over deprecated `toHex`.
+    pub fn export(&self, encoding: String) -> Result<String, PhpException> {
+        guard(|| match encoding.to_ascii_uppercase().as_str() {
+            "HEX" => Ok(self.inner.to_hex()),
+            _ => Err(map_err(xhsm_core::Error::invalid_param(
+                "unsupported key encoding (use Encoding::HEX)",
+            ))),
+        })
+    }
+
+    /// @deprecated Prefer `export(Encoding::HEX)`.
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<String, PhpException> {
-        guard(|| Ok(self.inner.to_hex()))
+        self.export("HEX".into())
     }
 
     #[php(name = "__toString")]
@@ -91,6 +104,26 @@ impl Sm2PrivateKeyHandle {
     #[php(name = "__debugInfo")]
     pub fn debug_info(&self) -> Vec<(String, String)> {
         vec![("xhsm".into(), REDACTED.into())]
+    }
+
+    #[php(name = "__serialize")]
+    pub fn serialize_deny(&self) -> Result<Vec<(String, String)>, PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__unserialize")]
+    pub fn unserialize_deny(&mut self, _data: &ZendHashTable) -> Result<(), PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__sleep")]
+    pub fn sleep_deny(&self) -> Result<Vec<String>, PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__wakeup")]
+    pub fn wakeup_deny(&mut self) -> Result<(), PhpException> {
+        Err(export_denied())
     }
 
     #[php(optional = options)]
@@ -116,11 +149,7 @@ impl Sm2PrivateKeyHandle {
 impl Sm2PublicKeyHandle {
     #[php(name = "fromHex")]
     pub fn from_hex(hex: String) -> Result<Self, PhpException> {
-        guard(|| {
-            Ok(Self {
-                inner: sm2_pk_hex(&hex)?,
-            })
-        })
+        Self::import("HEX".into(), hex)
     }
 
     #[php(name = "import")]
@@ -130,14 +159,23 @@ impl Sm2PublicKeyHandle {
                 inner: sm2_pk_hex(&material)?,
             }),
             _ => Err(map_err(xhsm_core::Error::invalid_param(
-                "unsupported key encoding (use HEX)",
+                "unsupported key encoding (use Encoding::HEX)",
+            ))),
+        })
+    }
+
+    pub fn export(&self, encoding: String) -> Result<String, PhpException> {
+        guard(|| match encoding.to_ascii_uppercase().as_str() {
+            "HEX" => Ok(self.inner.to_hex()),
+            _ => Err(map_err(xhsm_core::Error::invalid_param(
+                "unsupported key encoding (use Encoding::HEX)",
             ))),
         })
     }
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<String, PhpException> {
-        guard(|| Ok(self.inner.to_hex()))
+        self.export("HEX".into())
     }
 
     #[php(name = "__toString")]
@@ -148,6 +186,26 @@ impl Sm2PublicKeyHandle {
     #[php(name = "__debugInfo")]
     pub fn debug_info(&self) -> Vec<(String, String)> {
         vec![("xhsm".into(), REDACTED.into())]
+    }
+
+    #[php(name = "__serialize")]
+    pub fn serialize_deny(&self) -> Result<Vec<(String, String)>, PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__unserialize")]
+    pub fn unserialize_deny(&mut self, _data: &ZendHashTable) -> Result<(), PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__sleep")]
+    pub fn sleep_deny(&self) -> Result<Vec<String>, PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__wakeup")]
+    pub fn wakeup_deny(&mut self) -> Result<(), PhpException> {
+        Err(export_denied())
     }
 
     #[php(optional = options)]
@@ -174,11 +232,7 @@ impl Sm2PublicKeyHandle {
 impl Sm4KeyHandle {
     #[php(name = "fromHex")]
     pub fn from_hex(hex: String) -> Result<Self, PhpException> {
-        guard(|| {
-            Ok(Self {
-                inner: sm4_key_hex(&hex)?,
-            })
-        })
+        Self::import("HEX".into(), hex)
     }
 
     #[php(name = "import")]
@@ -188,7 +242,16 @@ impl Sm4KeyHandle {
                 inner: sm4_key_hex(&material)?,
             }),
             _ => Err(map_err(xhsm_core::Error::invalid_param(
-                "unsupported key encoding (use HEX)",
+                "unsupported key encoding (use Encoding::HEX)",
+            ))),
+        })
+    }
+
+    pub fn export(&self, encoding: String) -> Result<String, PhpException> {
+        guard(|| match encoding.to_ascii_uppercase().as_str() {
+            "HEX" => Ok(xhsm_core::codec::hex_encode(self.inner.as_bytes())),
+            _ => Err(map_err(xhsm_core::Error::invalid_param(
+                "unsupported key encoding (use Encoding::HEX)",
             ))),
         })
     }
@@ -201,6 +264,26 @@ impl Sm4KeyHandle {
     #[php(name = "__debugInfo")]
     pub fn debug_info(&self) -> Vec<(String, String)> {
         vec![("xhsm".into(), REDACTED.into())]
+    }
+
+    #[php(name = "__serialize")]
+    pub fn serialize_deny(&self) -> Result<Vec<(String, String)>, PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__unserialize")]
+    pub fn unserialize_deny(&mut self, _data: &ZendHashTable) -> Result<(), PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__sleep")]
+    pub fn sleep_deny(&self) -> Result<Vec<String>, PhpException> {
+        Err(export_denied())
+    }
+
+    #[php(name = "__wakeup")]
+    pub fn wakeup_deny(&mut self) -> Result<(), PhpException> {
+        Err(export_denied())
     }
 
     #[php(optional = options)]

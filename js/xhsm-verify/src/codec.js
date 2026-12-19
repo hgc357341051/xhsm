@@ -82,4 +82,37 @@ function hexToBase64(hex) {
   return out
 }
 
-module.exports = { base64ToHex, hexToBase64 }
+/**
+ * Base64URL (no padding) → hex.
+ * @param {string} b64url
+ * @returns {string} hex
+ */
+function base64UrlToHex(b64url) {
+  let s = String(b64url).replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/')
+  while (s.length % 4) s += '='
+  return base64ToHex(s)
+}
+
+/**
+ * Binary (string or Uint8Array / Buffer) → lowercase hex.
+ * @param {string|Uint8Array|Buffer|ArrayLike<number>} data
+ * @returns {string}
+ */
+function binaryToHex(data) {
+  let bytes
+  if (typeof data === 'string') {
+    bytes = []
+    for (let i = 0; i < data.length; i++) bytes.push(data.charCodeAt(i) & 0xff)
+  } else if (data && typeof data.length === 'number') {
+    bytes = Array.prototype.slice.call(data)
+  } else {
+    throw new Error('invalid binary input')
+  }
+  return bytes
+    .map(function (b) {
+      return (b & 0xff).toString(16).padStart(2, '0')
+    })
+    .join('')
+}
+
+module.exports = { base64ToHex, hexToBase64, base64UrlToHex, binaryToHex }

@@ -2,7 +2,7 @@
 
 Rust + [ext-php-rs](https://github.com/davidcole1340/ext-php-rs) PHP extension for **SM2 / SM3 / SM4** (pure Rust; no runtime link to system OpenSSL).
 
-**Version 1.1** is key-centric Binary-first: opaque keys, `Sig` × `Wire` (incl. **Binary** / **Base64Url**), Profile schema, verify default **LowS**, SM4-CTR streaming. See [`docs/design-v1.1.md`](docs/design-v1.1.md), [`docs/design-v1.md`](docs/design-v1.md), [`docs/migration-v1.md`](docs/migration-v1.md).
+**Version 1.2** is key-centric Binary-first: opaque keys, `Sig` × `Wire`, explicit `export`, hardened Profile, SM4-CTR streaming, `xhsm-verify` Sig×Wire. See [`docs/design-v1.1.md`](docs/design-v1.1.md), [`docs/migration-v1.1.md`](docs/migration-v1.1.md).
 
 ## Requirements
 
@@ -19,7 +19,7 @@ cargo build -p xhsm --release
 
 ```bash
 php -d extension=./target/release/libxhsm.so -r 'echo xhsm_version();'
-# 1.1.0
+# 1.2.0
 ```
 
 Workspace crates:
@@ -55,9 +55,9 @@ $pt  = $key->decrypt($iv, $ct);
 
 IDE stubs: [`stubs/xhsm.php`](stubs/xhsm.php).
 
-## Public API (1.1)
+## Public API (1.2)
 
-`Xhsm\Sm2` (constants + `generateKeyPair`), `Sm2KeyPair`, `Sm2PrivateKey`, `Sm2PublicKey`, `Sm4Key`, `Sm3`, `Sm3Hasher`, `Sm4` (constants + `generateIv`/`nonce`/`ctrStream`), `Sm4Ctr`, `Sig`, `Wire` (`HEX`/`BASE64`/`BASE64_URL`/`BINARY`), `Profile`, `Codec`, `Exception`, `xhsm_version()`.
+`Xhsm\Sm2` (constants + `generateKeyPair`), `Sm2KeyPair`, `Sm2PrivateKey`, `Sm2PublicKey`, `Sm4Key`, `Sm3`, `Sm3Hasher`, `Sm4` (constants + `generateIv`/`nonce`/`ctrStream`), `Sm4Ctr`, `Sig`, `Wire`, `Encoding`, `Profile`, `Codec`, `Exception`, `xhsm_version()`.
 
 **Removed (since 1.0):** static hex `Sm2::sign` / `Sm4::encrypt`, `Format::*`, Scenario / Signature.
 

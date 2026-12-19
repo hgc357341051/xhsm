@@ -1,8 +1,12 @@
 <?php
 declare(strict_types=1);
-/** xhsm 1.0 Symfony-shaped thin helper. */
+
+/** Symfony-shaped thin helper — caches opaque handles after first import. */
 final class XhsmSigner
 {
+    private ?\Xhsm\Sm2PrivateKey $sk = null;
+    private ?\Xhsm\Sm2PublicKey $pk = null;
+
     public function __construct(
         private readonly string $privateKeyHex,
         private readonly string $publicKeyHex,
@@ -10,7 +14,8 @@ final class XhsmSigner
 
     public function sign(string $body): string
     {
-        return \Xhsm\Sm2PrivateKey::import('HEX', $this->privateKeyHex)->sign($body, [
+        $this->sk ??= \Xhsm\Sm2PrivateKey::import(\Xhsm\Encoding::HEX, $this->privateKeyHex);
+        return $this->sk->sign($body, [
             'sig' => \Xhsm\Sig::DER,
             'wire' => \Xhsm\Wire::HEX,
         ]);
@@ -18,7 +23,8 @@ final class XhsmSigner
 
     public function verify(string $body, string $sig): bool
     {
-        return \Xhsm\Sm2PublicKey::import('HEX', $this->publicKeyHex)->verify($body, $sig, [
+        $this->pk ??= \Xhsm\Sm2PublicKey::import(\Xhsm\Encoding::HEX, $this->publicKeyHex);
+        return $this->pk->verify($body, $sig, [
             'sig' => \Xhsm\Sig::DER,
             'wire' => \Xhsm\Wire::HEX,
         ]);

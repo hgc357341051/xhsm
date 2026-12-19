@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.1.0 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.2.0 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -41,6 +41,11 @@ namespace Xhsm {
         public const BINARY = 'BINARY';
     }
 
+    class Encoding
+    {
+        public const HEX = 'HEX';
+    }
+
     class Codec
     {
         public static function hexEncode(string $data): string {}
@@ -72,6 +77,8 @@ namespace Xhsm {
     {
         public static function fromHex(string $hex): self {}
         public static function import(string $encoding, string $material): self {}
+        public function export(string $encoding): string {}
+        /** @deprecated Prefer export(Encoding::HEX) */
         public function toHex(): string {}
         /** @param array<string,mixed>|null $options sig, wire, policy, userId */
         public function sign(string $data, ?array $options = null): string {}
@@ -83,6 +90,8 @@ namespace Xhsm {
     {
         public static function fromHex(string $hex): self {}
         public static function import(string $encoding, string $material): self {}
+        public function export(string $encoding): string {}
+        /** @deprecated Prefer export(Encoding::HEX) */
         public function toHex(): string {}
         /** @param array<string,mixed>|null $options mode, wire (default Hex) */
         public function encrypt(string $data, ?array $options = null): string {}
@@ -94,6 +103,7 @@ namespace Xhsm {
     {
         public static function fromHex(string $hex): self {}
         public static function import(string $encoding, string $material): self {}
+        public function export(string $encoding): string {}
         /** @param array<string,mixed>|null $options mode, aad, allowInsecureEcb, wire (default mode GCM, wire Hex) */
         public function encrypt(string $ivHex, string $data, ?array $options = null): string {}
         public function decrypt(string $ivHex, string $data, ?array $options = null): string {}

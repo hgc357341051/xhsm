@@ -115,6 +115,15 @@ console.log('--- 非法 format 抛 Error ---')
   check('非法 format 抛 Error', threw && thrownIsError, true)
 }
 
+// ---------- 6. sig×wire (1.2) 与 legacy format 等价 ----------
+console.log('--- sig×wire 等价于 format ---')
+{
+  const ok = verifySignature(data, SIGS['der-hex'], PK, { sig: 'DER', wire: 'HEX' })
+  check('sig=DER wire=HEX → true', ok, true)
+  const ok2 = verifySignature(data, SIGS['raw-base64'], PK, { sig: 'RAW', wire: 'BASE64' })
+  check('sig=RAW wire=BASE64 → true', ok2, true)
+}
+
 // ---------- 总结 ----------
 const total = pass + fail
 console.log('-----')
