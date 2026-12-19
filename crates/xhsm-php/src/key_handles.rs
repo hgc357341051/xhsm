@@ -20,11 +20,16 @@ use crate::util::{decode_wire, encode_wire, sm2_pk_hex, sm2_sk_hex, sm4_key_hex}
 const REDACTED: &str = "[xhsm: redacted]";
 const SM4_ENGINE: DefaultSm4Engine = DefaultSm4Engine;
 const ENC_HINT: &str = "unsupported key encoding (use Encoding::HEX, BINARY, or BASE64)";
+const WIPED: &str = "key wiped; import or generate a new handle";
 
 fn export_denied() -> PhpException {
     map_err(xhsm_core::Error::unsupported(
         "key serialization is denied; use export('BINARY'), export('BASE64'), or export('HEX') explicitly",
     ))
+}
+
+fn wiped_err() -> PhpException {
+    map_err(xhsm_core::Error::invalid_param(WIPED))
 }
 
 fn hex_from_material(material: &KeyMaterial) -> Result<Zeroizing<String>, PhpException> {
@@ -78,6 +83,24 @@ impl Sm2KeyPair {
 #[php(name = "Xhsm\\Sm2PrivateKey")]
 pub struct Sm2PrivateKeyHandle {
     pub(crate) inner: Sm2PrivateKey,
+    wiped: bool,
+}
+
+impl Sm2PrivateKeyHandle {
+    pub(crate) fn live(inner: Sm2PrivateKey) -> Self {
+        Self {
+            inner,
+            wiped: false,
+        }
+    }
+
+    fn ensure_live(&self) -> Result<(), PhpException> {
+        if self.wiped {
+            Err(wiped_err())
+        } else {
+            Ok(())
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -85,6 +108,24 @@ pub struct Sm2PrivateKeyHandle {
 #[php(name = "Xhsm\\Sm2PublicKey")]
 pub struct Sm2PublicKeyHandle {
     pub(crate) inner: Sm2PublicKey,
+    wiped: bool,
+}
+
+impl Sm2PublicKeyHandle {
+    pub(crate) fn live(inner: Sm2PublicKey) -> Self {
+        Self {
+            inner,
+            wiped: false,
+        }
+    }
+
+    fn ensure_live(&self) -> Result<(), PhpException> {
+        if self.wiped {
+            Err(wiped_err())
+        } else {
+            Ok(())
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -92,6 +133,24 @@ pub struct Sm2PublicKeyHandle {
 #[php(name = "Xhsm\\Sm4Key")]
 pub struct Sm4KeyHandle {
     pub(crate) inner: Sm4Key,
+    wiped: bool,
+}
+
+impl Sm4KeyHandle {
+    pub(crate) fn live(inner: Sm4Key) -> Self {
+        Self {
+            inner,
+            wiped: false,
+        }
+    }
+
+    fn ensure_live(&self) -> Result<(), PhpException> {
+        if self.wiped {
+            Err(wiped_err())
+        } else {
+            Ok(())
+        }
+    }
 }
 
 #[php_impl]
@@ -105,16 +164,16 @@ impl Sm2PrivateKeyHandle {
                 let mut hex = hex_from_material(&material)?;
                 let inner = sm2_sk_hex(hex.as_str())?;
                 hex.zeroize();
-                Ok(Self { inner })
+                Ok(Self::live(inner))
             }
-            "BINARY" => Ok(Self {
-                inner: Sm2PrivateKey::from_bytes(material.as_slice()).map_err(map_err)?,
-            }),
+            "BINARY" => Ok(Self::live(
+                Sm2PrivateKey::from_bytes(material.as_slice()).map_err(map_err)?,
+            )),
             "BASE64" | "B64" => {
                 let mut raw = decode_b64_key(&material)?;
                 let inner = Sm2PrivateKey::from_bytes(raw.as_slice()).map_err(map_err)?;
                 raw.zeroize();
-                Ok(Self { inner })
+                Ok(Self::live(inner))
             }
             _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
         })
@@ -122,20 +181,29 @@ impl Sm2PrivateKeyHandle {
 
     /// Explicit export. Prefer `BINARY` or `BASE64`.
     pub fn export(&self, encoding: String) -> Result<PhpBytes, PhpException> {
-        guard(|| match encoding.to_ascii_uppercase().as_str() {
-            "HEX" => {
-                ini::require_hex_allowed()?;
-                let mut hex = Zeroizing::new(self.inner.to_hex());
-                let out = PhpBytes(hex.as_bytes().to_vec());
-                hex.zeroize();
-                Ok(out)
+        guard(|| {
+            self.ensure_live()?;
+            match encoding.to_ascii_uppercase().as_str() {
+                "HEX" => {
+                    ini::require_hex_allowed()?;
+                    let mut hex = Zeroizing::new(self.inner.to_hex());
+                    let out = PhpBytes(hex.as_bytes().to_vec());
+                    hex.zeroize();
+                    Ok(out)
+                }
+                "BINARY" => Ok(PhpBytes(self.inner.as_bytes().to_vec())),
+                "BASE64" | "B64" => Ok(PhpBytes(
+                    xhsm_core::codec::base64_encode(self.inner.as_bytes()).into_bytes(),
+                )),
+                _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
             }
-            "BINARY" => Ok(PhpBytes(self.inner.as_bytes().to_vec())),
-            "BASE64" | "B64" => Ok(PhpBytes(
-                xhsm_core::codec::base64_encode(self.inner.as_bytes()).into_bytes(),
-            )),
-            _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
         })
+    }
+
+    /// Zeroize key bytes early (FPM/www request end). Further crypto / export fails.
+    pub fn wipe(&mut self) {
+        self.inner.zeroize();
+        self.wiped = true;
     }
 
     #[php(name = "__toString")]
@@ -174,6 +242,7 @@ impl Sm2PrivateKeyHandle {
         data: PhpBytes,
         options: Option<&ZendHashTable>,
     ) -> Result<PhpBytes, PhpException> {
+        self.ensure_live()?;
         sm2_bridge::sign_with_sk(&self.inner, data, options)
     }
 
@@ -183,6 +252,7 @@ impl Sm2PrivateKeyHandle {
         data: PhpBytes,
         options: Option<&ZendHashTable>,
     ) -> Result<PhpBytes, PhpException> {
+        self.ensure_live()?;
         sm2_bridge::decrypt_with_sk(&self.inner, data, options)
     }
 
@@ -193,6 +263,7 @@ impl Sm2PrivateKeyHandle {
         messages: Vec<PhpBytes>,
         options: Option<&ZendHashTable>,
     ) -> Result<Vec<PhpBytes>, PhpException> {
+        self.ensure_live()?;
         sm2_bridge::sign_many_with_sk(&self.inner, messages, options)
     }
 }
@@ -207,36 +278,45 @@ impl Sm2PublicKeyHandle {
                 let mut hex = hex_from_material(&material)?;
                 let inner = sm2_pk_hex(hex.as_str())?;
                 hex.zeroize();
-                Ok(Self { inner })
+                Ok(Self::live(inner))
             }
-            "BINARY" => Ok(Self {
-                inner: Sm2PublicKey::from_uncompressed(material.as_slice()).map_err(map_err)?,
-            }),
+            "BINARY" => Ok(Self::live(
+                Sm2PublicKey::from_uncompressed(material.as_slice()).map_err(map_err)?,
+            )),
             "BASE64" | "B64" => {
                 let mut raw = decode_b64_key(&material)?;
                 let inner = Sm2PublicKey::from_uncompressed(raw.as_slice()).map_err(map_err)?;
                 raw.zeroize();
-                Ok(Self { inner })
+                Ok(Self::live(inner))
             }
             _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
         })
     }
 
     pub fn export(&self, encoding: String) -> Result<PhpBytes, PhpException> {
-        guard(|| match encoding.to_ascii_uppercase().as_str() {
-            "HEX" => {
-                ini::require_hex_allowed()?;
-                let mut hex = Zeroizing::new(self.inner.to_hex());
-                let out = PhpBytes(hex.as_bytes().to_vec());
-                hex.zeroize();
-                Ok(out)
+        guard(|| {
+            self.ensure_live()?;
+            match encoding.to_ascii_uppercase().as_str() {
+                "HEX" => {
+                    ini::require_hex_allowed()?;
+                    let mut hex = Zeroizing::new(self.inner.to_hex());
+                    let out = PhpBytes(hex.as_bytes().to_vec());
+                    hex.zeroize();
+                    Ok(out)
+                }
+                "BINARY" => Ok(PhpBytes(self.inner.as_uncompressed().to_vec())),
+                "BASE64" | "B64" => Ok(PhpBytes(
+                    xhsm_core::codec::base64_encode(self.inner.as_uncompressed()).into_bytes(),
+                )),
+                _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
             }
-            "BINARY" => Ok(PhpBytes(self.inner.as_uncompressed().to_vec())),
-            "BASE64" | "B64" => Ok(PhpBytes(
-                xhsm_core::codec::base64_encode(self.inner.as_uncompressed()).into_bytes(),
-            )),
-            _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
         })
+    }
+
+    /// Zeroize key bytes early (FPM/www request end). Further crypto / export fails.
+    pub fn wipe(&mut self) {
+        self.inner.zeroize();
+        self.wiped = true;
     }
 
     #[php(name = "__toString")]
@@ -275,6 +355,7 @@ impl Sm2PublicKeyHandle {
         data: PhpBytes,
         options: Option<&ZendHashTable>,
     ) -> Result<PhpBytes, PhpException> {
+        self.ensure_live()?;
         sm2_bridge::encrypt_with_pk(&self.inner, data, options)
     }
 
@@ -285,6 +366,7 @@ impl Sm2PublicKeyHandle {
         signature: PhpBytes,
         options: Option<&ZendHashTable>,
     ) -> Result<bool, PhpException> {
+        self.ensure_live()?;
         sm2_bridge::verify_with_pk(&self.inner, data, signature, options)
     }
 
@@ -296,6 +378,7 @@ impl Sm2PublicKeyHandle {
         signatures: Vec<PhpBytes>,
         options: Option<&ZendHashTable>,
     ) -> Result<Vec<bool>, PhpException> {
+        self.ensure_live()?;
         sm2_bridge::verify_many_with_pk(&self.inner, messages, signatures, options)
     }
 }
@@ -304,11 +387,7 @@ impl Sm2PublicKeyHandle {
 impl Sm4KeyHandle {
     /// Generate a cryptographically random 16-byte SM4 key.
     pub fn generate() -> Result<Self, PhpException> {
-        guard(|| {
-            Ok(Self {
-                inner: Sm4Key::generate().map_err(map_err)?,
-            })
-        })
+        guard(|| Ok(Self::live(Sm4Key::generate().map_err(map_err)?)))
     }
 
     #[php(name = "import")]
@@ -319,36 +398,46 @@ impl Sm4KeyHandle {
                 let mut hex = hex_from_material(&material)?;
                 let inner = sm4_key_hex(hex.as_str())?;
                 hex.zeroize();
-                Ok(Self { inner })
+                Ok(Self::live(inner))
             }
-            "BINARY" => Ok(Self {
-                inner: Sm4Key::from_bytes(material.as_slice()).map_err(map_err)?,
-            }),
+            "BINARY" => Ok(Self::live(
+                Sm4Key::from_bytes(material.as_slice()).map_err(map_err)?,
+            )),
             "BASE64" | "B64" => {
                 let mut raw = decode_b64_key(&material)?;
                 let inner = Sm4Key::from_bytes(raw.as_slice()).map_err(map_err)?;
                 raw.zeroize();
-                Ok(Self { inner })
+                Ok(Self::live(inner))
             }
             _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
         })
     }
 
     pub fn export(&self, encoding: String) -> Result<PhpBytes, PhpException> {
-        guard(|| match encoding.to_ascii_uppercase().as_str() {
-            "HEX" => {
-                ini::require_hex_allowed()?;
-                let mut hex = Zeroizing::new(xhsm_core::codec::hex_encode(self.inner.as_bytes()));
-                let out = PhpBytes(hex.as_bytes().to_vec());
-                hex.zeroize();
-                Ok(out)
+        guard(|| {
+            self.ensure_live()?;
+            match encoding.to_ascii_uppercase().as_str() {
+                "HEX" => {
+                    ini::require_hex_allowed()?;
+                    let mut hex =
+                        Zeroizing::new(xhsm_core::codec::hex_encode(self.inner.as_bytes()));
+                    let out = PhpBytes(hex.as_bytes().to_vec());
+                    hex.zeroize();
+                    Ok(out)
+                }
+                "BINARY" => Ok(PhpBytes(self.inner.as_bytes().to_vec())),
+                "BASE64" | "B64" => Ok(PhpBytes(
+                    xhsm_core::codec::base64_encode(self.inner.as_bytes()).into_bytes(),
+                )),
+                _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
             }
-            "BINARY" => Ok(PhpBytes(self.inner.as_bytes().to_vec())),
-            "BASE64" | "B64" => Ok(PhpBytes(
-                xhsm_core::codec::base64_encode(self.inner.as_bytes()).into_bytes(),
-            )),
-            _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
         })
+    }
+
+    /// Zeroize key bytes early (FPM/www request end). Further crypto / export fails.
+    pub fn wipe(&mut self) {
+        self.inner.zeroize();
+        self.wiped = true;
     }
 
     #[php(name = "__toString")]
@@ -389,6 +478,7 @@ impl Sm4KeyHandle {
         options: Option<&ZendHashTable>,
     ) -> Result<PhpBytes, PhpException> {
         guard(|| {
+            self.ensure_live()?;
             let parsed = Sm4::parse_opts(options)?;
             Sm4::encrypt_with_key_opts(&self.inner, iv, data, parsed)
         })
@@ -402,6 +492,7 @@ impl Sm4KeyHandle {
         options: Option<&ZendHashTable>,
     ) -> Result<PhpBytes, PhpException> {
         guard(|| {
+            self.ensure_live()?;
             let parsed = Sm4::parse_opts(options)?;
             Sm4::decrypt_with_key_opts(&self.inner, iv, data, parsed)
         })
@@ -417,6 +508,7 @@ impl Sm4KeyHandle {
         options: Option<&ZendHashTable>,
     ) -> Result<PhpBytes, PhpException> {
         guard(|| {
+            self.ensure_live()?;
             let parsed = Sm4::parse_opts(options)?;
             let Sm4CryptoOptions {
                 mode,
@@ -453,6 +545,7 @@ impl Sm4KeyHandle {
         options: Option<&ZendHashTable>,
     ) -> Result<PhpBytes, PhpException> {
         guard(|| {
+            self.ensure_live()?;
             let parsed = Sm4::parse_opts(options)?;
             let Sm4CryptoOptions {
                 mode,
@@ -482,6 +575,7 @@ impl Sm4KeyHandle {
     /// Incremental SM4-CTR from opaque key + **raw binary** IV.
     #[php(name = "ctrStream")]
     pub fn ctr_stream(&self, iv: PhpBytes) -> Result<crate::sm4::Sm4Ctr, PhpException> {
+        self.ensure_live()?;
         crate::sm4::Sm4Ctr::from_core_key(&self.inner, iv.as_slice())
     }
 
@@ -492,6 +586,7 @@ impl Sm4KeyHandle {
         iv: PhpBytes,
         aad: Option<PhpBytes>,
     ) -> Result<crate::sm4::Sm4Gcm, PhpException> {
+        self.ensure_live()?;
         let aad_bytes = aad.as_ref().map(|b| b.as_slice()).unwrap_or(&[]);
         crate::sm4::Sm4Gcm::from_core_key(&self.inner, iv.as_slice(), aad_bytes)
     }

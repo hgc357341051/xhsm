@@ -1,6 +1,6 @@
 # Threat model (short)
 
-## In scope (1.3.0+ / 1.9.0)
+## In scope (1.3.0+ / 1.9.1)
 
 - Integrity of SM2-PKE via C3 check (`ERR_AUTH` on tamper)
 - No padding-oracle detail on CBC/ECB decrypt failures (blurred message)
@@ -15,14 +15,15 @@
 - SM4 IV/nonce is **raw binary** (≥1.8.0); ciphertext default **`Wire::BINARY`**（≥1.9）；signatures default DER×HEX
 - Verify bad wire → `false`（≥1.9；无 signature-format Decode 预言机）
 - SM2 public keys validated **on-curve at import** (off-curve rejected as `InvalidKey`)
-- SM2 verify: invalid signature → `false`; unparseable wire encoding → `ERR_DECODE` (verify path; decrypt blurs)
+- SM2 verify: invalid signature **or** unparseable wire → `false`（≥1.9；无 signature Decode 预言机；decrypt 仍 blur）
 - SM2 sign **and** verify default **low-s** (PHP + `xhsm-verify`); LowS gate runs **after** ECC verify (no fast high-s timing skip; ≥1.8.0); pass `PERMISSIVE` only for legacy high-s peers; unknown JS policy **throws**
 - SM2-PKE decrypt accepts GmSSL-style leading `04` C1 via dual-try (canonical 64B preferred)
 - Prefer `Sm3::hmacVerify` / core `hmac_verify` over raw `==` on HMAC tags (wrong-length tags still CT-compare; ≥1.8.0)
 - SM4-ECB requires `allow_insecure_ecb=true` / `allowInsecureEcb` (empty Cargo feature `ecb` removed in 1.8.0)
 - SM2-PKE / SM9 reject plaintext / ciphertext above **1 MiB** before KDF (DoS bound; ≥1.4.0); SM2 sign/verify messages capped at **1 MiB** (`MAX_SIGN_MESSAGE`; ≥1.8.0)
 - SM4 one-shot reject plaintext / ciphertext / **AAD** above **16 MiB** (DoS bound; ≥1.5.0 / AAD ≥1.6.0); CTR/GCM streams capped at **256 MiB** (≥1.6.0); SM3 input capped at **256 MiB** (`MAX_HASH_INPUT`; ≥1.8.0)
-- SM2 `sign_many` / `verify_many` reject batches above **10_000** items (`MAX_BATCH`; ≥1.7.0)
+- SM2 `sign_many` / `verify_many` reject batches above **10_000** items (`MAX_BATCH`; ≥1.7.0); PHP `verifyMany` also gated (≥1.9.1 — previously bypassed); total message bytes ≤ **16 MiB** (`MAX_BATCH_BYTES`; ≥1.9.1); PHP pool may lower via `xhsm.max_batch` SYSTEM ini
+- Key handles expose `wipe()` for early zeroize under php-fpm/www request end (≥1.9.1); no Rust path-based key load (would bypass `open_basedir`)
 - PHP crypto options reject **unknown keys** (parity with Profile; ≥1.7.0) — typos no longer silently keep insecure/interop defaults
 - SM2-PKE wire layout (arrange/split/ASN.1/GmSSL dual-try/size) is shared across libsm + RustCrypto (≥1.5.0)
 - GCM one-shot decrypt wipes nonce/tag/keystream scratch (≥1.8.0); GCM encrypt stream wipe-on-drop (≥1.6.0)

@@ -269,6 +269,21 @@ console.log('--- wire matrix (one signature) + verifyMany ---')
     batchThrew = /MAX_BATCH/.test(String(e && e.message))
   }
   check('verifyMany > MAX_BATCH throws', batchThrew, true)
+  let bytesThrew = false
+  try {
+    const chunk = 'x'.repeat(8 * 1024 * 1024 + 1)
+    verifyMany(
+      [
+        { msg: chunk, sig: matrix.der_hex },
+        { msg: chunk, sig: matrix.der_hex },
+      ],
+      mPk,
+      { sig: 'DER', wire: 'HEX' }
+    )
+  } catch (e) {
+    bytesThrew = /MAX_BATCH_BYTES/.test(String(e && e.message))
+  }
+  check('verifyMany > MAX_BATCH_BYTES throws', bytesThrew, true)
 }
 
 // ---------- 总结 ----------

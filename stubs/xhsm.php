@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.9.0 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.9.1 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -11,8 +11,10 @@
  * - Decrypt returns binary plaintext; decrypt errors blur to ERR_AUTH (incl. bad wire / IV).
  * - Verify bad wire → false (no ERR_DECODE oracle).
  * - Options: wrong-typed present keys OR unknown keys → ERR_INVALID_PARAM (Profile parity).
- * - php.ini: xhsm.allow_hex_keys (default 0), xhsm.scrub_zend_strings (default 0, experimental).
+ * - php.ini: xhsm.allow_hex_keys (default 0), xhsm.scrub_zend_strings (default 0, experimental),
+ *   xhsm.max_batch (default 10000, SYSTEM; FPM pool may lower via php_admin_value).
  * - Prefer Sm4Key::ctrStream / Sm3::hasher(); fromHex/toHex/HEX ctrStream/Sm3Hasher::__construct removed.
+ * - Call wipe() on key handles at request end under php-fpm/www.
  * - SM9 classes exist only when built with Cargo feature `sm9` (default off).
  */
 
@@ -104,10 +106,12 @@ namespace Xhsm {
         public static function import(string $encoding, string $material): self {}
         /** HEX / BINARY / BASE64 */
         public function export(string $encoding): string {}
+        /** Zeroize key material early (php-fpm/www). Further use → ERR_INVALID_PARAM. */
+        public function wipe(): void {}
         /** @param array<string,mixed>|null $options sig, wire, policy, userId (default DER×HEX, LowS) */
         public function sign(string $data, ?array $options = null): string {}
         /**
-         * @param list<string> $messages
+         * @param list<string> $messages ≤ xhsm.max_batch; total bytes ≤ 16 MiB
          * @param array<string,mixed>|null $options
          * @return list<string>
          */
@@ -121,12 +125,14 @@ namespace Xhsm {
         /** @param string $material HEX text, BINARY raw 64/65 bytes, or BASE64 */
         public static function import(string $encoding, string $material): self {}
         public function export(string $encoding): string {}
+        /** Zeroize key material early (php-fpm/www). Further use → ERR_INVALID_PARAM. */
+        public function wipe(): void {}
         /** @param array<string,mixed>|null $options mode, wire (default BINARY), c1Prefix */
         public function encrypt(string $data, ?array $options = null): string {}
         /** Bad wire → false (no throw). @param array<string,mixed>|null $options sig, wire, policy, userId */
         public function verify(string $data, string $signature, ?array $options = null): bool {}
         /**
-         * @param list<string> $messages
+         * @param list<string> $messages ≤ xhsm.max_batch; total bytes ≤ 16 MiB
          * @param list<string> $signatures
          * @param array<string,mixed>|null $options
          * @return list<bool>
@@ -141,6 +147,8 @@ namespace Xhsm {
         /** @param string $material HEX / BINARY 16 bytes / BASE64 */
         public static function import(string $encoding, string $material): self {}
         public function export(string $encoding): string {}
+        /** Zeroize key material early (php-fpm/www). Further use → ERR_INVALID_PARAM. */
+        public function wipe(): void {}
         /** Incremental SM4-CTR from opaque key + raw binary IV. */
         public function ctrStream(string $iv): Sm4Ctr {}
         /** Incremental SM4-GCM encrypt; AAD fixed at open. Tag via Sm4Gcm::finalize(). */
@@ -160,11 +168,11 @@ namespace Xhsm {
         public static function hash(string $data): string {}
         /** @return string raw 32 bytes */
         public static function hashBinary(string $data): string {}
-        /** @return string lowercase hex */
+        /** `$key` may be scrubbed when xhsm.scrub_zend_strings=1. @return string lowercase hex */
         public static function hmac(string $key, string $data): string {}
-        /** @return string raw 32 bytes */
+        /** `$key` may be scrubbed when xhsm.scrub_zend_strings=1. @return string raw 32 bytes */
         public static function hmacBinary(string $key, string $data): string {}
-        /** Constant-time verify; $tag = raw 32 bytes or 64-char hex from hmac(). Bad shape → false. */
+        /** Constant-time verify; $key scrubbable; $tag = raw 32 bytes or 64-char hex. Bad shape → false. */
         public static function hmacVerify(string $key, string $data, string $tag): bool {}
         public static function hasher(): Sm3Hasher {}
     }

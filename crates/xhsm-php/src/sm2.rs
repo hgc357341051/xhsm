@@ -32,12 +32,8 @@ impl Sm2 {
         guard(|| {
             let kp = ENGINE.generate_keypair().map_err(map_err)?;
             Ok(Sm2KeyPair {
-                sk: Sm2PrivateKeyHandle {
-                    inner: kp.private_key,
-                },
-                pk: Sm2PublicKeyHandle {
-                    inner: kp.public_key,
-                },
+                sk: Sm2PrivateKeyHandle::live(kp.private_key),
+                pk: Sm2PublicKeyHandle::live(kp.public_key),
             })
         })
     }

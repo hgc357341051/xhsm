@@ -119,3 +119,4 @@ Full table lands in CHANGELOG / a short `migration-v1.1` note with the impl PR.
 - **1.7.0:** PHP options unknown-key reject; R14 libsm compile-out (`--no-default-features --features engine-rustcrypto`); `MAX_BATCH` 10_000; `Codec` Base64URL; HEX stream / bare `Sm3Hasher` deprecated.
 - **1.8.0:** `allow_hex_keys` default 0; SM4 IV raw binary; LowS/HMAC timing hygiene; `MAX_HASH_INPUT` / `MAX_SIGN_MESSAGE`; remove empty `ecb` feature; GCM decrypt scratch wipe.
 - **1.9.0:** `Sm4Key::generate`/`seal`; `Encoding::BASE64`; ciphertext default BINARY; hard-remove HEX shims; verify wire soft-fail; SM3 binary digests; Codec wire/pack helpers.
+- **1.9.1:** PHP `verifyMany` batch gate; `MAX_BATCH_BYTES`; `xhsm.max_batch`; key `wipe()` for www/php-fpm.

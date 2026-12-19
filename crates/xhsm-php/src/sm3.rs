@@ -5,6 +5,7 @@ use xhsm_core::engine::{DefaultSm3Engine, Sm3Engine};
 
 use crate::bytes::PhpBytes;
 use crate::exception::{guard, map_err};
+use crate::key_material::KeyMaterial;
 use crate::sm3_hasher::Sm3Hasher;
 
 const ENGINE: DefaultSm3Engine = DefaultSm3Engine;
@@ -33,8 +34,8 @@ impl Sm3 {
         })
     }
 
-    /// HMAC-SM3; `$key` and `$data` are binary → hex.
-    pub fn hmac(key: PhpBytes, data: PhpBytes) -> Result<String, PhpException> {
+    /// HMAC-SM3; `$key` is key material (honors `xhsm.scrub_zend_strings`); `$data` binary → hex.
+    pub fn hmac(key: KeyMaterial, data: PhpBytes) -> Result<String, PhpException> {
         guard(|| {
             let tag = ENGINE
                 .hmac(key.as_slice(), data.as_slice())
@@ -43,9 +44,9 @@ impl Sm3 {
         })
     }
 
-    /// HMAC-SM3 → raw 32-byte tag.
+    /// HMAC-SM3 → raw 32-byte tag. `$key` honors `xhsm.scrub_zend_strings`.
     #[php(name = "hmacBinary")]
-    pub fn hmac_binary(key: PhpBytes, data: PhpBytes) -> Result<PhpBytes, PhpException> {
+    pub fn hmac_binary(key: KeyMaterial, data: PhpBytes) -> Result<PhpBytes, PhpException> {
         guard(|| {
             let tag = ENGINE
                 .hmac(key.as_slice(), data.as_slice())
@@ -56,10 +57,15 @@ impl Sm3 {
 
     /// Constant-time HMAC-SM3 verify.
     ///
-    /// `$tag` may be raw 32 bytes or a 64-char hex digest from [`Self::hmac`].
-    /// Wrong shape / bad hex / UTF-8 → `false` (no exception oracle on attacker tags).
+    /// `$key` honors `xhsm.scrub_zend_strings`. `$tag` may be raw 32 bytes or a 64-char hex
+    /// digest from [`Self::hmac`]. Wrong shape / bad hex / UTF-8 → `false` (no exception
+    /// oracle on attacker tags).
     #[php(name = "hmacVerify")]
-    pub fn hmac_verify(key: PhpBytes, data: PhpBytes, tag: PhpBytes) -> Result<bool, PhpException> {
+    pub fn hmac_verify(
+        key: KeyMaterial,
+        data: PhpBytes,
+        tag: PhpBytes,
+    ) -> Result<bool, PhpException> {
         guard(|| {
             let raw = match tag.as_slice() {
                 t if t.len() == 32 => t.to_vec(),

@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.9.0') {
+if (xhsm_version() !== '1.9.1') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -552,5 +552,57 @@ if ($wHex !== '6162' || Xhsm\Codec::decodeWire($wHex, Xhsm\Wire::HEX) !== 'ab') 
     fail('Codec encodeWire/decodeWire');
 }
 ok('Codec::base64Url + encodeWire');
+
+// 1.9.1 www/FPM: verifyMany enforces MAX_BATCH (was bypassed)
+$tooMany = array_fill(0, 10001, 'x');
+$tooManySigs = array_fill(0, 10001, '00');
+try {
+    $pk->verifyMany($tooMany, $tooManySigs);
+    fail('verifyMany > MAX_BATCH should throw');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_INVALID_PARAM) {
+        fail('verifyMany > MAX_BATCH code=' . $e->getCode());
+    }
+    ok('verifyMany > MAX_BATCH → ERR_INVALID_PARAM');
+}
+try {
+    $sk->signMany($tooMany);
+    fail('signMany > MAX_BATCH should throw');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_INVALID_PARAM) {
+        fail('signMany > MAX_BATCH code=' . $e->getCode());
+    }
+    ok('signMany > MAX_BATCH → ERR_INVALID_PARAM');
+}
+
+$maxBatchIni = ini_get('xhsm.max_batch');
+if ($maxBatchIni === false) {
+    fail('xhsm.max_batch ini missing');
+}
+ok('xhsm.max_batch ini present');
+
+// wipe() early zeroize for FPM request end
+$wipeSk = Xhsm\Sm2PrivateKey::import(Xhsm\Encoding::BINARY, $sk->export(Xhsm\Encoding::BINARY));
+$wipeSk->wipe();
+try {
+    $wipeSk->sign('after-wipe');
+    fail('wiped private key should reject sign');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_INVALID_PARAM) {
+        fail('wiped sign code=' . $e->getCode());
+    }
+    ok('Sm2PrivateKey::wipe blocks sign');
+}
+$wipeSm4 = Xhsm\Sm4Key::generate();
+$wipeSm4->wipe();
+try {
+    $wipeSm4->seal('x');
+    fail('wiped Sm4Key should reject seal');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_INVALID_PARAM) {
+        fail('wiped seal code=' . $e->getCode());
+    }
+    ok('Sm4Key::wipe blocks seal');
+}
 
 echo "ALL PASSED\n";

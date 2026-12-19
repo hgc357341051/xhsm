@@ -1,10 +1,11 @@
 #![cfg_attr(windows, feature(abi_vectorcall))]
 
-//! xhsm 1.8 PHP extension — key-centric Binary-first bindings over `xhsm-core`.
+//! xhsm 1.9 PHP extension — key-centric Binary-first bindings over `xhsm-core`.
 //!
 //! Public surface: opaque keys, Sig/Wire/Encoding, Profile + crypto options
 //! (unknown-key reject), binary SM4 IV, HEX keys denied by default,
-//! Sm3/Sm4 helpers, Sm4Ctr / Sm4Gcm streaming, Codec Base64URL + `xhsm_version()`.
+//! Sm3/Sm4 helpers, Sm4Ctr / Sm4Gcm streaming, Codec Base64URL + `xhsm_version()`,
+//! `wipe()` + pool-tunable `xhsm.max_batch` for www/php-fpm workers.
 //! Optional Cargo feature `sm9` registers `Xhsm\Sm9*` (default off).
 
 use ext_php_rs::prelude::*;
