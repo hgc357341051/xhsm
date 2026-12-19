@@ -254,7 +254,6 @@ pub struct Sm9MasterPrivateKeyHandle {
 
 #[php_impl]
 impl Sm9MasterPrivateKeyHandle {
-
     #[php(name = "import")]
     pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
         guard(|| {
@@ -278,7 +277,6 @@ impl Sm9MasterPrivateKeyHandle {
             )
         })
     }
-
 
     #[php(name = "__toString")]
     pub fn to_string_redacted(&self) -> String {
@@ -346,7 +344,6 @@ pub struct Sm9SignMasterPublicKeyHandle {
 
 #[php_impl]
 impl Sm9SignMasterPublicKeyHandle {
-
     #[php(name = "import")]
     pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
         guard(|| {
@@ -370,7 +367,6 @@ impl Sm9SignMasterPublicKeyHandle {
             )
         })
     }
-
 
     #[php(name = "__toString")]
     pub fn to_string_redacted(&self) -> String {
@@ -429,7 +425,6 @@ pub struct Sm9EncMasterPublicKeyHandle {
 
 #[php_impl]
 impl Sm9EncMasterPublicKeyHandle {
-
     #[php(name = "import")]
     pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
         guard(|| {
@@ -453,7 +448,6 @@ impl Sm9EncMasterPublicKeyHandle {
             )
         })
     }
-
 
     #[php(name = "__toString")]
     pub fn to_string_redacted(&self) -> String {
@@ -511,7 +505,6 @@ pub struct Sm9UserSignPrivateKeyHandle {
 
 #[php_impl]
 impl Sm9UserSignPrivateKeyHandle {
-
     #[php(name = "import")]
     pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
         guard(|| {
@@ -535,7 +528,6 @@ impl Sm9UserSignPrivateKeyHandle {
             )
         })
     }
-
 
     #[php(name = "__toString")]
     pub fn to_string_redacted(&self) -> String {
@@ -593,7 +585,6 @@ pub struct Sm9UserEncPrivateKeyHandle {
 
 #[php_impl]
 impl Sm9UserEncPrivateKeyHandle {
-
     #[php(name = "import")]
     pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
         guard(|| {
@@ -617,7 +608,6 @@ impl Sm9UserEncPrivateKeyHandle {
             )
         })
     }
-
 
     #[php(name = "__toString")]
     pub fn to_string_redacted(&self) -> String {

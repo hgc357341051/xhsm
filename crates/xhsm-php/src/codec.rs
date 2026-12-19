@@ -86,7 +86,10 @@ impl Codec {
 
     /// Unpack `IV ‖ ciphertext`. `$ivLenOrMode` = byte length as string (`"12"`) or mode (`GCM`/`CBC`/`CTR`/`ECB`).
     #[php(name = "unpackIvCt")]
-    pub fn unpack_iv_ct(blob: PhpBytes, iv_len_or_mode: String) -> Result<Vec<PhpBytes>, PhpException> {
+    pub fn unpack_iv_ct(
+        blob: PhpBytes,
+        iv_len_or_mode: String,
+    ) -> Result<Vec<PhpBytes>, PhpException> {
         guard(|| {
             let len = parse_iv_len(&iv_len_or_mode)?;
             let b = blob.as_slice();
