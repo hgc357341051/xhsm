@@ -2,6 +2,7 @@ use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
 use xhsm_core::sm3::Hasher as CoreHasher;
 
+use crate::bytes::PhpBytes;
 use crate::exception::{guard, map_err};
 
 #[php_class]
@@ -20,14 +21,14 @@ impl Sm3Hasher {
     }
 
     /// Append binary `$data` to the running SM3 digest.
-    pub fn update(&mut self, data: String) -> Result<(), PhpException> {
+    pub fn update(&mut self, data: PhpBytes) -> Result<(), PhpException> {
         guard(|| {
             let h = self.inner.as_mut().ok_or_else(|| {
                 map_err(xhsm_core::Error::invalid_param(
                     "SM3 hasher already finalized",
                 ))
             })?;
-            h.update(data.as_bytes()).map_err(map_err)
+            h.update(data.as_slice()).map_err(map_err)
         })
     }
 

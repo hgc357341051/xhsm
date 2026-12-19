@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.0.0') {
+if (xhsm_version() !== '1.1.0') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -104,6 +104,58 @@ if (!$pk->verify('hello', $sigOpts, ['sig' => Xhsm\Sig::DER, 'wire' => Xhsm\Wire
     fail('SM2 sig×wire options');
 }
 ok('Sig×Wire options');
+
+$sigBin = $sk->sign("\x00hello", ['sig' => Xhsm\Sig::RAW, 'wire' => Xhsm\Wire::BINARY]);
+if (!is_string($sigBin) || strlen($sigBin) !== 64) {
+    fail('SM2 Wire::BINARY raw signature length');
+}
+if (!$pk->verify("\x00hello", $sigBin, ['sig' => Xhsm\Sig::RAW, 'wire' => Xhsm\Wire::BINARY])) {
+    fail('SM2 Wire::BINARY verify');
+}
+ok('Wire::BINARY sign/verify');
+
+$sigB64u = $sk->sign('hello', ['sig' => Xhsm\Sig::DER, 'wire' => Xhsm\Wire::BASE64_URL]);
+if (!$pk->verify('hello', $sigB64u, ['sig' => Xhsm\Sig::DER, 'wire' => Xhsm\Wire::BASE64_URL])) {
+    fail('SM2 Wire::BASE64_URL');
+}
+if (strpos($sigB64u, '+') !== false || strpos($sigB64u, '/') !== false) {
+    fail('BASE64_URL should be URL-safe');
+}
+ok('Wire::BASE64_URL sign/verify');
+
+$ctHex = $pk->encrypt("\x00bin");
+$ctBin = $pk->encrypt("\x00bin", ['wire' => Xhsm\Wire::BINARY]);
+if (strlen($ctBin) * 2 !== strlen($ctHex)) {
+    fail('SM2-PKE Wire::BINARY length vs hex');
+}
+$ptBin = $sk->decrypt($ctBin, ['wire' => Xhsm\Wire::BINARY]);
+if ($ptBin !== "\x00bin") {
+    fail('SM2-PKE Wire::BINARY decrypt');
+}
+ok('SM2-PKE Wire::BINARY');
+
+$ivG = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM);
+$ct4b = $sm4k->encrypt($ivG, 'payload', ['mode' => Xhsm\Sm4::MODE_GCM, 'wire' => Xhsm\Wire::BINARY]);
+if ($sm4k->decrypt($ivG, $ct4b, ['mode' => Xhsm\Sm4::MODE_GCM, 'wire' => Xhsm\Wire::BINARY]) !== 'payload') {
+    fail('SM4 GCM Wire::BINARY');
+}
+ok('SM4 GCM Wire::BINARY');
+
+$ivCtr = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_CTR);
+$ctr = Xhsm\Sm4::ctrStream($keyHex, $ivCtr);
+$chunk1 = $ctr->update('hello ');
+$chunk2 = $ctr->update('stream');
+$joined = $chunk1 . $chunk2;
+$ctrDec = Xhsm\Sm4Ctr::fromHex($keyHex, $ivCtr);
+if ($ctrDec->update($joined) !== 'hello stream') {
+    fail('Sm4Ctr stream roundtrip');
+}
+$oneshot = $sm4k->encrypt($ivCtr, 'hello stream', ['mode' => Xhsm\Sm4::MODE_CTR]);
+$ctr2 = Xhsm\Sm4::ctrStream($keyHex, $ivCtr);
+if (bin2hex($ctr2->update('hello stream')) !== $oneshot) {
+    fail('Sm4Ctr must match one-shot CTR hex');
+}
+ok('Sm4Ctr streaming');
 
 $prof = Xhsm\Profile::fromArray([
     'alg' => 'sm4',

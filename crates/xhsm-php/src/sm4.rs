@@ -1,14 +1,14 @@
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
 use ext_php_rs::types::ZendHashTable;
-use xhsm_core::codec;
-use xhsm_core::format::Sm4Mode;
+use xhsm_core::format::{Sm4Mode, WireEncoding};
 use xhsm_core::keys::Sm4Key;
-use xhsm_core::sm4::{self, Sm4Options};
+use xhsm_core::sm4::{self, CtrStream, Sm4Options};
 
+use crate::bytes::PhpBytes;
 use crate::exception::{guard, map_err};
 use crate::options::{parse_sm4_options, require_assoc, Sm4CryptoOptions};
-use crate::util::bytes_to_php_binary;
+use crate::util::{decode_wire, encode_wire, sm4_key_hex};
 
 #[php_class]
 #[php(name = "Xhsm\\Sm4")]
@@ -35,43 +35,54 @@ impl Sm4 {
     pub fn nonce(mode: String) -> Result<String, PhpException> {
         Self::generate_iv(mode)
     }
+
+    /// Create an incremental SM4-CTR cipher (encrypt ≡ decrypt).
+    #[php(name = "ctrStream")]
+    pub fn ctr_stream(key_hex: String, iv_hex: String) -> Result<Sm4Ctr, PhpException> {
+        Sm4Ctr::from_hex(key_hex, iv_hex)
+    }
 }
 
 impl Sm4 {
     pub(crate) fn encrypt_with_key_opts(
         key: &Sm4Key,
         iv: String,
-        data: String,
+        data: PhpBytes,
         parsed: Sm4CryptoOptions,
-    ) -> Result<String, PhpException> {
-        let mut iv_bytes = decode_iv(&iv)?;
+    ) -> Result<PhpBytes, PhpException> {
+        let wire = parsed.wire;
+        // IV from Sm4::nonce / generateIv is always hex; only ciphertext uses `wire`.
+        let mut iv_bytes = decode_iv_hex(&iv)?;
         let Sm4CryptoOptions {
             mode,
             aad,
             allow_insecure_ecb,
+            wire: _,
         } = parsed;
         let opts = Sm4Options {
             mode,
             allow_insecure_ecb,
         };
         let ct =
-            sm4::encrypt(key, &iv_bytes, data.as_bytes(), opts, aad.as_bytes()).map_err(map_err)?;
+            sm4::encrypt(key, &iv_bytes, data.as_slice(), opts, aad.as_bytes()).map_err(map_err)?;
         sm4::zeroize_iv(&mut iv_bytes);
-        Ok(codec::hex_encode(&ct))
+        Ok(encode_wire(&ct, wire))
     }
 
     pub(crate) fn decrypt_with_key_opts(
         key: &Sm4Key,
         iv: String,
-        data: String,
+        data: PhpBytes,
         parsed: Sm4CryptoOptions,
-    ) -> Result<String, PhpException> {
-        let mut iv_bytes = decode_iv(&iv)?;
-        let ct = codec::hex_decode(&data).map_err(map_err)?;
+    ) -> Result<PhpBytes, PhpException> {
+        let wire = parsed.wire;
+        let mut iv_bytes = decode_iv_hex(&iv)?;
+        let ct = decode_wire(data.as_slice(), wire).map_err(map_err)?;
         let Sm4CryptoOptions {
             mode,
             aad,
             allow_insecure_ecb,
+            wire: _,
         } = parsed;
         let opts = Sm4Options {
             mode,
@@ -79,7 +90,7 @@ impl Sm4 {
         };
         let pt = sm4::decrypt(key, &iv_bytes, &ct, opts, aad.as_bytes()).map_err(map_err)?;
         sm4::zeroize_iv(&mut iv_bytes);
-        Ok(bytes_to_php_binary(pt))
+        Ok(PhpBytes(pt))
     }
 
     pub(crate) fn parse_opts(
@@ -90,6 +101,7 @@ impl Sm4 {
                 mode: Sm4Mode::Gcm,
                 aad: String::new(),
                 allow_insecure_ecb: false,
+                wire: WireEncoding::Hex,
             }),
             Some(ht) => {
                 require_assoc(ht).map_err(map_err)?;
@@ -99,10 +111,37 @@ impl Sm4 {
     }
 }
 
-fn decode_iv(iv: &str) -> Result<Vec<u8>, PhpException> {
+/// Incremental SM4-CTR (encrypt ≡ decrypt). Key material stays in Rust.
+#[php_class]
+#[php(name = "Xhsm\\Sm4Ctr")]
+pub struct Sm4Ctr {
+    inner: CtrStream,
+}
+
+#[php_impl]
+impl Sm4Ctr {
+    /// Build from hex key + hex IV (16 bytes).
+    #[php(name = "fromHex")]
+    pub fn from_hex(key_hex: String, iv_hex: String) -> Result<Self, PhpException> {
+        guard(|| {
+            let key = sm4_key_hex(&key_hex)?;
+            let mut iv = xhsm_core::codec::hex_decode(&iv_hex).map_err(map_err)?;
+            let stream = CtrStream::new(&key, &iv).map_err(map_err)?;
+            sm4::zeroize_iv(&mut iv);
+            Ok(Self { inner: stream })
+        })
+    }
+
+    /// XOR keystream over a binary chunk; returns binary.
+    pub fn update(&mut self, data: PhpBytes) -> PhpBytes {
+        PhpBytes(self.inner.update(data.as_slice()))
+    }
+}
+
+fn decode_iv_hex(iv: &str) -> Result<Vec<u8>, PhpException> {
     if iv.is_empty() {
         Ok(Vec::new())
     } else {
-        codec::hex_decode(iv).map_err(map_err)
+        xhsm_core::codec::hex_decode(iv).map_err(map_err)
     }
 }

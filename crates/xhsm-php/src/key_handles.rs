@@ -5,6 +5,7 @@ use ext_php_rs::prelude::*;
 use ext_php_rs::types::ZendHashTable;
 use xhsm_core::keys::{Sm2PrivateKey, Sm2PublicKey, Sm4Key};
 
+use crate::bytes::PhpBytes;
 use crate::exception::{guard, map_err};
 use crate::sm2_bridge;
 use crate::sm4::Sm4;
@@ -87,21 +88,26 @@ impl Sm2PrivateKeyHandle {
         REDACTED.to_string()
     }
 
+    #[php(name = "__debugInfo")]
+    pub fn debug_info(&self) -> Vec<(String, String)> {
+        vec![("xhsm".into(), REDACTED.into())]
+    }
+
     #[php(optional = options)]
     pub fn sign(
         &self,
-        data: String,
+        data: PhpBytes,
         options: Option<&ZendHashTable>,
-    ) -> Result<String, PhpException> {
+    ) -> Result<PhpBytes, PhpException> {
         sm2_bridge::sign_with_sk(&self.inner, data, options)
     }
 
     #[php(optional = options)]
     pub fn decrypt(
         &self,
-        data: String,
+        data: PhpBytes,
         options: Option<&ZendHashTable>,
-    ) -> Result<String, PhpException> {
+    ) -> Result<PhpBytes, PhpException> {
         sm2_bridge::decrypt_with_sk(&self.inner, data, options)
     }
 }
@@ -139,20 +145,25 @@ impl Sm2PublicKeyHandle {
         REDACTED.to_string()
     }
 
+    #[php(name = "__debugInfo")]
+    pub fn debug_info(&self) -> Vec<(String, String)> {
+        vec![("xhsm".into(), REDACTED.into())]
+    }
+
     #[php(optional = options)]
     pub fn encrypt(
         &self,
-        data: String,
+        data: PhpBytes,
         options: Option<&ZendHashTable>,
-    ) -> Result<String, PhpException> {
+    ) -> Result<PhpBytes, PhpException> {
         sm2_bridge::encrypt_with_pk(&self.inner, data, options)
     }
 
     #[php(optional = options)]
     pub fn verify(
         &self,
-        data: String,
-        signature: String,
+        data: PhpBytes,
+        signature: PhpBytes,
         options: Option<&ZendHashTable>,
     ) -> Result<bool, PhpException> {
         sm2_bridge::verify_with_pk(&self.inner, data, signature, options)
@@ -187,13 +198,18 @@ impl Sm4KeyHandle {
         REDACTED.to_string()
     }
 
+    #[php(name = "__debugInfo")]
+    pub fn debug_info(&self) -> Vec<(String, String)> {
+        vec![("xhsm".into(), REDACTED.into())]
+    }
+
     #[php(optional = options)]
     pub fn encrypt(
         &self,
         iv: String,
-        data: String,
+        data: PhpBytes,
         options: Option<&ZendHashTable>,
-    ) -> Result<String, PhpException> {
+    ) -> Result<PhpBytes, PhpException> {
         let parsed = Sm4::parse_opts(options)?;
         Sm4::encrypt_with_key_opts(&self.inner, iv, data, parsed)
     }
@@ -202,9 +218,9 @@ impl Sm4KeyHandle {
     pub fn decrypt(
         &self,
         iv: String,
-        data: String,
+        data: PhpBytes,
         options: Option<&ZendHashTable>,
-    ) -> Result<String, PhpException> {
+    ) -> Result<PhpBytes, PhpException> {
         let parsed = Sm4::parse_opts(options)?;
         Sm4::decrypt_with_key_opts(&self.inner, iv, data, parsed)
     }

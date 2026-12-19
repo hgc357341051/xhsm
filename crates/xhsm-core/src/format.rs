@@ -1,22 +1,55 @@
-//! Wire / signature / cipher mode enumerations (no free-form strings in core).
+//! Orthogonal signature / wire / cipher mode enumerations (no free-form strings in core).
 
 use crate::error::{Error, Result};
 
-/// Signature wire encoding (replaces Signature/Scenario version names).
+/// Combined signature + wire pair (v1.1 preferred over welded [`Format`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SigWire {
+    pub sig: SigEncoding,
+    pub wire: WireEncoding,
+}
+
+impl SigWire {
+    pub const fn new(sig: SigEncoding, wire: WireEncoding) -> Self {
+        Self { sig, wire }
+    }
+
+    /// Default: DER + Hex (1.0 interop).
+    pub const fn der_hex() -> Self {
+        Self::new(SigEncoding::Der, WireEncoding::Hex)
+    }
+
+    pub fn from_parts(sig: SigEncoding, wire: WireEncoding) -> Self {
+        Self::new(sig, wire)
+    }
+}
+
+impl From<Format> for SigWire {
+    fn from(f: Format) -> Self {
+        Self {
+            sig: f.sig_encoding(),
+            wire: f.wire_encoding(),
+        }
+    }
+}
+
+/// Legacy welded signature×wire tokens (`DER_HEX`, …). Prefer [`SigWire`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
-    /// ASN.1 DER signature, hex-encoded at the PHP boundary.
+    /// ASN.1 DER signature, hex-encoded at the boundary.
     DerHex,
-    /// RAW r||s (64 bytes), hex-encoded at the PHP boundary.
+    /// RAW r||s (64 bytes), hex-encoded at the boundary.
     RawHex,
-    /// ASN.1 DER signature, Base64-encoded at the PHP boundary.
+    /// ASN.1 DER signature, Base64-encoded at the boundary.
     DerBase64,
-    /// RAW r||s, Base64-encoded at the PHP boundary.
+    /// RAW r||s, Base64-encoded at the boundary.
     RawBase64,
 }
 
 impl Format {
-    /// Compose orthogonal signature + wire encodings (v1 preferred).
+    /// Map orthogonal parts onto a legacy welded token when possible.
+    ///
+    /// Binary / Base64Url cannot be represented as [`Format`]; use [`SigWire`] instead.
     pub fn from_parts(sig: SigEncoding, wire: WireEncoding) -> Result<Self> {
         match (sig, wire) {
             (SigEncoding::Der, WireEncoding::Hex) => Ok(Self::DerHex),
@@ -24,12 +57,12 @@ impl Format {
             (SigEncoding::Der, WireEncoding::Base64) => Ok(Self::DerBase64),
             (SigEncoding::Raw, WireEncoding::Base64) => Ok(Self::RawBase64),
             (_, WireEncoding::Base64Url | WireEncoding::Binary) => Err(Error::unsupported(
-                "wire Base64Url/Binary not yet implemented",
+                "use SigWire for Base64Url/Binary; Format is legacy Hex/Base64 only",
             )),
         }
     }
 
-    /// Legacy combined tokens (`DER_HEX`, …). Prefer [`Self::from_parts`].
+    /// Legacy combined tokens (`DER_HEX`, …). Prefer [`SigWire`].
     pub fn parse(s: &str) -> Result<Self> {
         match s {
             "DER_HEX" | "der-hex" | "DER-HEX" => Ok(Self::DerHex),
@@ -75,9 +108,8 @@ impl SigEncoding {
 pub enum WireEncoding {
     Hex,
     Base64,
-    /// Reserved for v1.1+ (not yet exposed on the wire helpers).
     Base64Url,
-    /// Reserved for v1.1+ raw zend_string returns.
+    /// Raw bytes at the language boundary (PHP zend_string / JS Uint8Array).
     Binary,
 }
 
@@ -86,7 +118,7 @@ impl WireEncoding {
         match s.to_ascii_uppercase().as_str() {
             "HEX" => Ok(Self::Hex),
             "BASE64" | "B64" => Ok(Self::Base64),
-            "BASE64URL" | "B64URL" => Ok(Self::Base64Url),
+            "BASE64URL" | "B64URL" | "BASE64_URL" => Ok(Self::Base64Url),
             "BINARY" | "RAW_BYTES" => Ok(Self::Binary),
             _ => Err(Error::invalid_param("unsupported wire encoding")),
         }
@@ -118,10 +150,10 @@ impl Sm2CipherMode {
 /// SM2 signature **s** component policy (high-s malleability).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Sm2SigPolicy {
-    /// Accept any valid `(r, s)` including high-s (0.2 verify default).
-    #[default]
+    /// Accept any valid `(r, s)` including high-s (legacy interop).
     Permissive,
-    /// Require low-s (`s <= n/2`); sign path re-rolls until low-s (SM2 is not ECDSA `n-s` malleable).
+    /// Require low-s (`s <= n/2`); sign path re-rolls until low-s.
+    #[default]
     LowS,
 }
 

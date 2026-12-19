@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.0.0 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.1.0 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -37,6 +37,8 @@ namespace Xhsm {
     {
         public const HEX = 'HEX';
         public const BASE64 = 'BASE64';
+        public const BASE64_URL = 'BASE64URL';
+        public const BINARY = 'BINARY';
     }
 
     class Codec
@@ -73,8 +75,8 @@ namespace Xhsm {
         public function toHex(): string {}
         /** @param array<string,mixed>|null $options sig, wire, policy, userId */
         public function sign(string $data, ?array $options = null): string {}
-        /** @param array<string,mixed>|null $options mode */
-        public function decrypt(string $ciphertextHex, ?array $options = null): string {}
+        /** @param array<string,mixed>|null $options mode, wire (default Hex) */
+        public function decrypt(string $ciphertext, ?array $options = null): string {}
     }
 
     class Sm2PublicKey
@@ -82,7 +84,7 @@ namespace Xhsm {
         public static function fromHex(string $hex): self {}
         public static function import(string $encoding, string $material): self {}
         public function toHex(): string {}
-        /** @param array<string,mixed>|null $options mode */
+        /** @param array<string,mixed>|null $options mode, wire (default Hex) */
         public function encrypt(string $data, ?array $options = null): string {}
         /** @param array<string,mixed>|null $options sig, wire, policy, userId */
         public function verify(string $data, string $signature, ?array $options = null): bool {}
@@ -92,9 +94,9 @@ namespace Xhsm {
     {
         public static function fromHex(string $hex): self {}
         public static function import(string $encoding, string $material): self {}
-        /** @param array<string,mixed>|null $options mode, aad, allowInsecureEcb (default mode GCM) */
+        /** @param array<string,mixed>|null $options mode, aad, allowInsecureEcb, wire (default mode GCM, wire Hex) */
         public function encrypt(string $ivHex, string $data, ?array $options = null): string {}
-        public function decrypt(string $ivHex, string $dataHex, ?array $options = null): string {}
+        public function decrypt(string $ivHex, string $data, ?array $options = null): string {}
     }
 
     class Sm3
@@ -119,6 +121,15 @@ namespace Xhsm {
 
         public static function generateIv(string $mode): string {}
         public static function nonce(string $mode): string {}
+        /** Incremental SM4-CTR (encrypt ≡ decrypt). */
+        public static function ctrStream(string $keyHex, string $ivHex): Sm4Ctr {}
+    }
+
+    class Sm4Ctr
+    {
+        public static function fromHex(string $keyHex, string $ivHex): self {}
+        /** @return string binary */
+        public function update(string $data): string {}
     }
 
     /**
