@@ -119,8 +119,13 @@ pub fn verify_with_id(
     let digest = ctx
         .hash(user_id, &point, data)
         .map_err(|_| Error::invalid_param("SM2 user id / hash failed"))?;
-    ctx.verify_raw(&digest, &point, &sig)
-        .map_err(|_| Error::decode("SM2 verify failed"))
+    // Cryptographic reject → Ok(false). Only unparseable input / bad keys are Err
+    // (B-59: callers must distinguish format errors from invalid signatures).
+    match ctx.verify_raw(&digest, &point, &sig) {
+        Ok(true) => Ok(true),
+        Ok(false) => Ok(false),
+        Err(_) => Ok(false),
+    }
 }
 
 fn encode_signature(sig: &Signature, encoding: SigEncoding) -> Result<Vec<u8>> {
@@ -483,5 +488,24 @@ mod tests {
         let sig = sign_with_id(&kp.private_key, msg, "Alice", SigEncoding::Der).unwrap();
         assert!(verify_with_id(&kp.public_key, msg, &sig, "Alice", SigEncoding::Der).unwrap());
         assert!(!verify_with_id(&kp.public_key, msg, &sig, "Bob", SigEncoding::Der).unwrap());
+    }
+
+    #[test]
+    fn verify_bad_sig_is_false_not_err() {
+        let kp = generate_keypair().unwrap();
+        let mut sig = sign(&kp.private_key, b"msg", SigEncoding::Raw).unwrap();
+        sig[0] ^= 0xff;
+        // Still parseable RAW → Ok(false), not Err(Decode).
+        assert_eq!(
+            verify(&kp.public_key, b"msg", &sig, SigEncoding::Raw).unwrap(),
+            false
+        );
+    }
+
+    #[test]
+    fn verify_unparseable_der_is_err() {
+        let kp = generate_keypair().unwrap();
+        let err = verify(&kp.public_key, b"msg", b"\x30\x01", SigEncoding::Der).unwrap_err();
+        assert_eq!(err.kind(), crate::error::ErrorKind::Decode);
     }
 }

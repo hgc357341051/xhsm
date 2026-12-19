@@ -2,6 +2,7 @@
 
 use hmac::{Hmac, Mac};
 use sm3::{Digest, Sm3 as Sm3Digest};
+use zeroize::Zeroizing;
 
 use crate::codec;
 use crate::error::{Error, Result};
@@ -24,8 +25,12 @@ pub fn hash_hex(data: &[u8]) -> String {
 }
 
 /// HMAC-SM3 → 32 raw bytes.
+///
+/// Key material is copied into a [`Zeroizing`] buffer for the duration of the
+/// MAC so the working copy is wiped when this function returns.
 pub fn hmac(key: &[u8], data: &[u8]) -> Result<[u8; 32]> {
-    let mut mac = HmacSm3::new_from_slice(key)
+    let key = Zeroizing::new(key.to_vec());
+    let mut mac = HmacSm3::new_from_slice(key.as_ref())
         .map_err(|_| Error::invalid_key("HMAC-SM3 key initialization failed"))?;
     mac.update(data);
     let result = mac.finalize().into_bytes();

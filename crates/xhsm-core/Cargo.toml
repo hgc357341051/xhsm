@@ -10,7 +10,7 @@ repository.workspace = true
 default = []
 # SM9 stays off until an in-memory key path exists (no tempfile, no panic-as-API).
 sm9 = []
-# Opt-in SM4-GCM (hand-rolled CTR+GHASH; gated until standard vectors lock).
+# Historical alias — GCM is always compiled in; kept so old feature lines still resolve.
 sm4-gcm = []
 # Allow SM4-ECB without an explicit insecure flag (not recommended).
 ecb = []

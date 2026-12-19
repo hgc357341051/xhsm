@@ -2,6 +2,7 @@ use ext_php_rs::class::RegisteredClass;
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
 use ext_php_rs::zend::ce;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use xhsm_core::error::{Error, ErrorKind};
 
 #[php_class]
@@ -29,4 +30,19 @@ pub fn map_err(err: Error) -> PhpException {
         err.kind().as_i32(),
         Exception::get_metadata().ce(),
     )
+}
+
+/// FFI panic boundary: never let Rust panics abort the PHP worker.
+pub fn guard<T, F>(f: F) -> Result<T, PhpException>
+where
+    F: FnOnce() -> Result<T, PhpException>,
+{
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(result) => result,
+        Err(_) => Err(PhpException::new(
+            "internal error".to_string(),
+            ErrorKind::Internal as i32,
+            Exception::get_metadata().ce(),
+        )),
+    }
 }

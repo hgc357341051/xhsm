@@ -1,8 +1,14 @@
 <?php
 
 /**
- * IDE stubs for xhsm 0.2 (Binary-first).
+ * IDE stubs for xhsm 0.2.1 (Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
+ *
+ * Conventions:
+ * - Business `$data` / plaintext / AAD = PHP binary strings (may contain NUL).
+ * - Keys and IVs = lowercase hex strings.
+ * - Ciphertext / signatures / digests returned as hex (or Format wire encoding).
+ * - Decrypt returns binary plaintext.
  */
 
 function xhsm_version(): string {}
@@ -17,6 +23,7 @@ namespace Xhsm {
         public const ERR_DECODE = 1004;
         public const ERR_INTERNAL = 1005;
         public const ERR_UNSUPPORTED = 1006;
+        /** GCM tag / SM2 C3 / blurred CBC decrypt failure */
         public const ERR_AUTH = 1007;
     }
 
@@ -30,59 +37,141 @@ namespace Xhsm {
 
     class Codec
     {
+        /** @throws Exception */
         public static function hexEncode(string $data): string {}
+
+        /**
+         * @return string binary
+         * @throws Exception
+         */
         public static function hexDecode(string $hex): string {}
+
+        /** @throws Exception */
         public static function base64Encode(string $data): string {}
+
+        /**
+         * @return string binary
+         * @throws Exception
+         */
         public static function base64Decode(string $data): string {}
     }
 
     class Sm2
     {
-        /** @return array{private_key: string, public_key: string} */
+        public const CIPHER_C1C3C2 = 'C1C3C2';
+        public const CIPHER_C1C2C3 = 'C1C2C3';
+        public const CIPHER_ASN1 = 'ASN1';
+
+        /**
+         * @return array{private_key: string, public_key: string} hex keys (public has 04 prefix)
+         * @throws Exception
+         */
         public static function generateKeyPair(): array {}
 
-        public static function encrypt(string $publicKeyHex, string $data, ?string $mode = 'C1C3C2'): string {}
+        /**
+         * @param string $publicKeyHex uncompressed hex (64 or 65 bytes / with optional 04)
+         * @param string $data binary plaintext
+         * @param string|null $mode CIPHER_* (default C1C3C2); C1 is 64-byte X||Y with no 04
+         * @return string hex ciphertext
+         * @throws Exception
+         */
+        public static function encrypt(string $publicKeyHex, string $data, ?string $mode = self::CIPHER_C1C3C2): string {}
 
-        /** @return string binary plaintext */
-        public static function decrypt(string $privateKeyHex, string $ciphertextHex, ?string $mode = 'C1C3C2'): string {}
+        /**
+         * @return string binary plaintext
+         * @throws Exception ERR_AUTH on C3 failure
+         */
+        public static function decrypt(string $privateKeyHex, string $ciphertextHex, ?string $mode = self::CIPHER_C1C3C2): string {}
 
+        /**
+         * @param string $data binary message
+         * @param string|null $fmt Format::*
+         * @return string signature in wire encoding of $fmt
+         * @throws Exception
+         */
         public static function sign(string $privateKeyHex, string $data, ?string $fmt = Format::DER_HEX): string {}
 
+        /**
+         * Invalid signature → false. Unparseable signature / bad key → Exception.
+         *
+         * @param string $data binary message
+         * @throws Exception
+         */
         public static function verify(string $publicKeyHex, string $data, string $signature, ?string $fmt = Format::DER_HEX): bool {}
 
+        /**
+         * @throws Exception
+         */
         public static function signWithId(string $privateKeyHex, string $data, string $userId, ?string $fmt = Format::DER_HEX): string {}
 
+        /**
+         * @throws Exception
+         */
         public static function verifyWithId(string $publicKeyHex, string $data, string $signature, string $userId, ?string $fmt = Format::DER_HEX): bool {}
     }
 
     class Sm3
     {
+        /**
+         * @param string $data binary
+         * @return string lowercase hex digest
+         * @throws Exception
+         */
         public static function hash(string $data): string {}
 
+        /**
+         * @param string $key binary HMAC key
+         * @param string $data binary
+         * @return string lowercase hex
+         * @throws Exception
+         */
         public static function hmac(string $key, string $data): string {}
     }
 
     class Sm4
     {
+        public const MODE_ECB = 'ECB';
+        public const MODE_CBC = 'CBC';
+        public const MODE_CTR = 'CTR';
+        public const MODE_GCM = 'GCM';
+
+        /**
+         * @param string $keyHex 32 hex chars (16 bytes)
+         * @param string $ivHex hex IV/nonce (empty for ECB)
+         * @param string $data binary plaintext
+         * @param string|null $mode MODE_* (default CBC)
+         * @param string|null $aad binary AAD (GCM only)
+         * @param bool|null $allowInsecureEcb required true for ECB
+         * @return string hex ciphertext (GCM = CT||Tag)
+         * @throws Exception
+         */
         public static function encrypt(
             string $keyHex,
             string $ivHex,
             string $data,
-            ?string $mode = 'CBC',
+            ?string $mode = self::MODE_CBC,
             ?string $aad = null,
             ?bool $allowInsecureEcb = false
         ): string {}
 
-        /** @return string binary plaintext */
+        /**
+         * @return string binary plaintext
+         * @throws Exception ERR_AUTH on GCM tag / blurred CBC failure
+         */
         public static function decrypt(
             string $keyHex,
             string $ivHex,
             string $dataHex,
-            ?string $mode = 'CBC',
+            ?string $mode = self::MODE_CBC,
             ?string $aad = null,
             ?bool $allowInsecureEcb = false
         ): string {}
 
+        /**
+         * @param string $mode MODE_CBC|MODE_CTR|MODE_GCM
+         * @return string hex IV/nonce
+         * @throws Exception
+         */
         public static function generateIv(string $mode): string {}
     }
 }

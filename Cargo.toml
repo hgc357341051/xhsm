@@ -10,17 +10,18 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/hgc357341051/xhsm"
 
 [workspace.dependencies]
-xhsm-core = { path = "crates/xhsm-core", version = "0.2.0" }
+xhsm-core = { path = "crates/xhsm-core", version = "0.2.1" }
 ext-php-rs = "0.15"
 hex = "0.4"
 base64 = "0.22"
-zeroize = { version = "1", features = ["derive"] }
+# Exact pin: 1.9+ crate edition2024; skip derive (derive 1.5+ same issue).
+zeroize = { version = "=1.8.1", default-features = false, features = ["alloc"] }
 subtle = "2"
 libsm = "0.6"
 num-bigint = "0.4"
