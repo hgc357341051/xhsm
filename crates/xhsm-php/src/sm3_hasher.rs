@@ -22,10 +22,11 @@ impl Sm3Hasher {
     /// Append binary `$data` to the running SM3 digest.
     pub fn update(&mut self, data: String) -> Result<(), PhpException> {
         guard(|| {
-            let h = self
-                .inner
-                .as_mut()
-                .ok_or_else(|| xhsm_core::Error::invalid_param("SM3 hasher already finalized"))?;
+            let h = self.inner.as_mut().ok_or_else(|| {
+                map_err(xhsm_core::Error::invalid_param(
+                    "SM3 hasher already finalized",
+                ))
+            })?;
             h.update(data.as_bytes()).map_err(map_err)
         })
     }
@@ -33,10 +34,11 @@ impl Sm3Hasher {
     /// Finish hashing and return lowercase hex digest. The hasher cannot be updated afterward.
     pub fn digest(&mut self) -> Result<String, PhpException> {
         guard(|| {
-            let h = self
-                .inner
-                .take()
-                .ok_or_else(|| xhsm_core::Error::invalid_param("SM3 hasher already finalized"))?;
+            let h = self.inner.take().ok_or_else(|| {
+                map_err(xhsm_core::Error::invalid_param(
+                    "SM3 hasher already finalized",
+                ))
+            })?;
             h.finalize_hex().map_err(map_err)
         })
     }
