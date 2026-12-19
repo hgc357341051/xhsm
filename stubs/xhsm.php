@@ -168,11 +168,11 @@ namespace Xhsm {
         public static function hash(string $data): string {}
         /** @return string raw 32 bytes */
         public static function hashBinary(string $data): string {}
-        /** @return string lowercase hex */
+        /** `$key` may be scrubbed when xhsm.scrub_zend_strings=1. @return string lowercase hex */
         public static function hmac(string $key, string $data): string {}
-        /** @return string raw 32 bytes */
+        /** `$key` may be scrubbed when xhsm.scrub_zend_strings=1. @return string raw 32 bytes */
         public static function hmacBinary(string $key, string $data): string {}
-        /** Constant-time verify; $tag = raw 32 bytes or 64-char hex from hmac(). Bad shape → false. */
+        /** Constant-time verify; $key scrubbable; $tag = raw 32 bytes or 64-char hex. Bad shape → false. */
         public static function hmacVerify(string $key, string $data, string $tag): bool {}
         public static function hasher(): Sm3Hasher {}
     }
