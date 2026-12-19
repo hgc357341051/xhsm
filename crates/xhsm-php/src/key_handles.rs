@@ -46,14 +46,14 @@ impl Sm2KeyPair {
 #[php_class]
 #[php(name = "Xhsm\\Sm2PrivateKey")]
 pub struct Sm2PrivateKeyHandle {
-    inner: Sm2PrivateKey,
+    pub(crate) inner: Sm2PrivateKey,
 }
 
 #[derive(Clone)]
 #[php_class]
 #[php(name = "Xhsm\\Sm2PublicKey")]
 pub struct Sm2PublicKeyHandle {
-    inner: Sm2PublicKey,
+    pub(crate) inner: Sm2PublicKey,
 }
 
 #[derive(Clone)]
