@@ -1,15 +1,15 @@
 # xhsm-verify
 
-Frontend SM2 **verify-only** helper for PHP [xhsm](../..) **≥ 1.2**. Converts Sig×Wire encodings and calls `sm-crypto` / `miniprogram-sm-crypto`.
+前端 SM2 **仅验签** 工具，配合 PHP [xhsm](../..) **≥ 1.9**。负责 Sig×Wire 解码后调用 `sm-crypto` / `miniprogram-sm-crypto`。
 
-Default **LowS** policy matches PHP: signatures with `s > n/2` verify `false`.
+默认 **LowS**，与 PHP 一致：`s > n/2` 的签名验签为 `false`。坏 wire / 形态 → `false`（不抛 Decode 类错误）。
 
-## Install
+## 安装
 
 ```bash
 npm install xhsm-verify
-npm install sm-crypto            # web / Node
-# or: npm install miniprogram-sm-crypto
+npm install sm-crypto            # Web / Node
+# 或: npm install miniprogram-sm-crypto
 ```
 
 ## API
@@ -27,21 +27,22 @@ const ok = verifySignature(
 
 `wire`: `HEX` | `BASE64` | `BASE64URL` | `BINARY`  
 `sig`: `DER` | `RAW`  
-`policy`: `LOW_S` (default) | `PERMISSIVE`
+`policy`: `LOW_S`（默认）| `PERMISSIVE`
 
-Also: `base64ToHex` / `hexToBase64` / `base64UrlToHex` / `binaryToHex` — **strict**.
+另有：`base64ToHex` / `hexToBase64` / `base64UrlToHex` / `binaryToHex`（严格）。  
+批量：`verifyMany([{msg,sig}, …], publicKey, options)`（上限 10_000）。
 
-## Entries
+## 入口
 
-| Entry | Peer |
+| 入口 | Peer |
 | --- | --- |
 | `xhsm-verify` / `xhsm-verify/web` | `sm-crypto` |
 | `xhsm-verify/miniprogram` | `miniprogram-sm-crypto` |
 
-## Vectors
+## 向量
 
-`test/vectors.json` has **no private keys**.
+`test/vectors.json` **不含私钥**。
 
-## Not in scope
+## 不在范围
 
-Encrypt/decrypt — verify only. Align SM2-PKE peers with `docs/interop.md` (C1 **64B**, no `04`).
+加解密 — 仅验签。SM2-PKE 互通见仓库 `docs/interop.md`（C1 **64B**，无 `04`）。

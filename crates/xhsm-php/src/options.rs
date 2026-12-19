@@ -143,16 +143,17 @@ fn parse_sig_wire(ht: &ZendHashTable) -> Result<SigWire> {
     };
     let wire = match require_string(ht, "wire")? {
         Some(s) => WireEncoding::parse(&s)?,
+        // Signatures: keep HEX when `wire` omitted (DER×HEX default).
         None => WireEncoding::Hex,
     };
     Ok(SigWire::from_parts(sig, wire))
 }
 
 pub fn parse_wire_opt(ht: &ZendHashTable) -> Result<WireEncoding> {
-    // Combined SM2/SM4 parsers call reject themselves; this helper just reads `wire`.
+    // Ciphertext wire (SM4 / SM2-PKE / SM9). Omitted → BINARY since 1.9.0.
     match require_string(ht, "wire")? {
         Some(s) => WireEncoding::parse(&s),
-        None => Ok(WireEncoding::Hex),
+        None => Ok(xhsm_core::format::DEFAULT_CIPHER_WIRE),
     }
 }
 

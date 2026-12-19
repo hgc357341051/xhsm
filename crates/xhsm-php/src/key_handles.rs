@@ -3,22 +3,27 @@
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
 use ext_php_rs::types::ZendHashTable;
+use xhsm_core::engine::{DefaultSm4Engine, Sm4Engine};
 use xhsm_core::keys::{Sm2PrivateKey, Sm2PublicKey, Sm4Key};
+use xhsm_core::sm4::{self, Sm4Options};
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::bytes::PhpBytes;
-use crate::exception::{guard, map_err};
+use crate::exception::{guard, map_decrypt_err, map_err};
 use crate::ini;
 use crate::key_material::KeyMaterial;
+use crate::options::Sm4CryptoOptions;
 use crate::sm2_bridge;
 use crate::sm4::Sm4;
-use crate::util::{sm2_pk_hex, sm2_sk_hex, sm4_key_hex};
+use crate::util::{decode_wire, encode_wire, sm2_pk_hex, sm2_sk_hex, sm4_key_hex};
 
 const REDACTED: &str = "[xhsm: redacted]";
+const SM4_ENGINE: DefaultSm4Engine = DefaultSm4Engine;
+const ENC_HINT: &str = "unsupported key encoding (use Encoding::HEX, BINARY, or BASE64)";
 
 fn export_denied() -> PhpException {
     map_err(xhsm_core::Error::unsupported(
-        "key serialization is denied; use export('HEX') or export('BINARY') explicitly",
+        "key serialization is denied; use export('BINARY'), export('BASE64'), or export('HEX') explicitly",
     ))
 }
 
@@ -31,12 +36,20 @@ fn hex_from_material(material: &KeyMaterial) -> Result<Zeroizing<String>, PhpExc
     Ok(Zeroizing::new(s.to_string()))
 }
 
-fn emit_to_hex_deprecated() {
-    // Soft deprecation while HEX remains allowed via ini.
-    ext_php_rs::error::php_error(
-        &ext_php_rs::flags::ErrorType::UserDeprecated,
-        "Xhsm\\*Key::toHex() is deprecated; prefer export(Encoding::BINARY) or export(Encoding::HEX)",
-    );
+fn b64_text_from_material(material: &KeyMaterial) -> Result<Zeroizing<String>, PhpException> {
+    let s = std::str::from_utf8(material.as_slice()).map_err(|_| {
+        map_err(xhsm_core::Error::invalid_format(
+            "BASE64 key material must be UTF-8 text",
+        ))
+    })?;
+    Ok(Zeroizing::new(s.to_string()))
+}
+
+fn decode_b64_key(material: &KeyMaterial) -> Result<Zeroizing<Vec<u8>>, PhpException> {
+    let mut text = b64_text_from_material(material)?;
+    let raw = xhsm_core::codec::base64_decode(text.as_str()).map_err(map_err)?;
+    text.zeroize();
+    Ok(Zeroizing::new(raw))
 }
 
 #[derive(Clone)]
@@ -83,20 +96,7 @@ pub struct Sm4KeyHandle {
 
 #[php_impl]
 impl Sm2PrivateKeyHandle {
-    #[php(name = "fromHex")]
-    pub fn from_hex(material: KeyMaterial) -> Result<Self, PhpException> {
-        guard(|| {
-            ini::require_hex_allowed()?;
-            let mut hex = hex_from_material(&material)?;
-            let out = Self {
-                inner: sm2_sk_hex(hex.as_str())?,
-            };
-            hex.zeroize();
-            Ok(out)
-        })
-    }
-
-    /// Import key material. Prefer `Encoding::BINARY` (raw 32 bytes) over HEX.
+    /// Import key material. Prefer `Encoding::BINARY` or `BASE64`; HEX needs `allow_hex_keys=1`.
     #[php(name = "import")]
     pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
         guard(|| match encoding.to_ascii_uppercase().as_str() {
@@ -110,13 +110,17 @@ impl Sm2PrivateKeyHandle {
             "BINARY" => Ok(Self {
                 inner: Sm2PrivateKey::from_bytes(material.as_slice()).map_err(map_err)?,
             }),
-            _ => Err(map_err(xhsm_core::Error::invalid_param(
-                "unsupported key encoding (use Encoding::HEX or Encoding::BINARY)",
-            ))),
+            "BASE64" | "B64" => {
+                let mut raw = decode_b64_key(&material)?;
+                let inner = Sm2PrivateKey::from_bytes(raw.as_slice()).map_err(map_err)?;
+                raw.zeroize();
+                Ok(Self { inner })
+            }
+            _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
         })
     }
 
-    /// Explicit export. Prefer `Encoding::BINARY` to avoid hex reinjection.
+    /// Explicit export. Prefer `BINARY` or `BASE64`.
     pub fn export(&self, encoding: String) -> Result<PhpBytes, PhpException> {
         guard(|| match encoding.to_ascii_uppercase().as_str() {
             "HEX" => {
@@ -127,19 +131,11 @@ impl Sm2PrivateKeyHandle {
                 Ok(out)
             }
             "BINARY" => Ok(PhpBytes(self.inner.as_bytes().to_vec())),
-            _ => Err(map_err(xhsm_core::Error::invalid_param(
-                "unsupported key encoding (use Encoding::HEX or Encoding::BINARY)",
-            ))),
+            "BASE64" | "B64" => Ok(PhpBytes(
+                xhsm_core::codec::base64_encode(self.inner.as_bytes()).into_bytes(),
+            )),
+            _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
         })
-    }
-
-    /// @deprecated Prefer `export(Encoding::BINARY)` or `export(Encoding::HEX)`.
-    #[php(name = "toHex")]
-    pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
-        // Deny before deprecation noise when HEX is gated off.
-        ini::require_hex_allowed()?;
-        emit_to_hex_deprecated();
-        self.export("HEX".into())
     }
 
     #[php(name = "__toString")]
@@ -203,19 +199,6 @@ impl Sm2PrivateKeyHandle {
 
 #[php_impl]
 impl Sm2PublicKeyHandle {
-    #[php(name = "fromHex")]
-    pub fn from_hex(material: KeyMaterial) -> Result<Self, PhpException> {
-        guard(|| {
-            ini::require_hex_allowed()?;
-            let mut hex = hex_from_material(&material)?;
-            let out = Self {
-                inner: sm2_pk_hex(hex.as_str())?,
-            };
-            hex.zeroize();
-            Ok(out)
-        })
-    }
-
     #[php(name = "import")]
     pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
         guard(|| match encoding.to_ascii_uppercase().as_str() {
@@ -229,9 +212,13 @@ impl Sm2PublicKeyHandle {
             "BINARY" => Ok(Self {
                 inner: Sm2PublicKey::from_uncompressed(material.as_slice()).map_err(map_err)?,
             }),
-            _ => Err(map_err(xhsm_core::Error::invalid_param(
-                "unsupported key encoding (use Encoding::HEX or Encoding::BINARY)",
-            ))),
+            "BASE64" | "B64" => {
+                let mut raw = decode_b64_key(&material)?;
+                let inner = Sm2PublicKey::from_uncompressed(raw.as_slice()).map_err(map_err)?;
+                raw.zeroize();
+                Ok(Self { inner })
+            }
+            _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
         })
     }
 
@@ -245,17 +232,11 @@ impl Sm2PublicKeyHandle {
                 Ok(out)
             }
             "BINARY" => Ok(PhpBytes(self.inner.as_uncompressed().to_vec())),
-            _ => Err(map_err(xhsm_core::Error::invalid_param(
-                "unsupported key encoding (use Encoding::HEX or Encoding::BINARY)",
-            ))),
+            "BASE64" | "B64" => Ok(PhpBytes(
+                xhsm_core::codec::base64_encode(self.inner.as_uncompressed()).into_bytes(),
+            )),
+            _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
         })
-    }
-
-    #[php(name = "toHex")]
-    pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
-        ini::require_hex_allowed()?;
-        emit_to_hex_deprecated();
-        self.export("HEX".into())
     }
 
     #[php(name = "__toString")]
@@ -321,16 +302,12 @@ impl Sm2PublicKeyHandle {
 
 #[php_impl]
 impl Sm4KeyHandle {
-    #[php(name = "fromHex")]
-    pub fn from_hex(material: KeyMaterial) -> Result<Self, PhpException> {
+    /// Generate a cryptographically random 16-byte SM4 key.
+    pub fn generate() -> Result<Self, PhpException> {
         guard(|| {
-            ini::require_hex_allowed()?;
-            let mut hex = hex_from_material(&material)?;
-            let out = Self {
-                inner: sm4_key_hex(hex.as_str())?,
-            };
-            hex.zeroize();
-            Ok(out)
+            Ok(Self {
+                inner: Sm4Key::generate().map_err(map_err)?,
+            })
         })
     }
 
@@ -347,9 +324,13 @@ impl Sm4KeyHandle {
             "BINARY" => Ok(Self {
                 inner: Sm4Key::from_bytes(material.as_slice()).map_err(map_err)?,
             }),
-            _ => Err(map_err(xhsm_core::Error::invalid_param(
-                "unsupported key encoding (use Encoding::HEX or Encoding::BINARY)",
-            ))),
+            "BASE64" | "B64" => {
+                let mut raw = decode_b64_key(&material)?;
+                let inner = Sm4Key::from_bytes(raw.as_slice()).map_err(map_err)?;
+                raw.zeroize();
+                Ok(Self { inner })
+            }
+            _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
         })
     }
 
@@ -363,9 +344,10 @@ impl Sm4KeyHandle {
                 Ok(out)
             }
             "BINARY" => Ok(PhpBytes(self.inner.as_bytes().to_vec())),
-            _ => Err(map_err(xhsm_core::Error::invalid_param(
-                "unsupported key encoding (use Encoding::HEX or Encoding::BINARY)",
-            ))),
+            "BASE64" | "B64" => Ok(PhpBytes(
+                xhsm_core::codec::base64_encode(self.inner.as_bytes()).into_bytes(),
+            )),
+            _ => Err(map_err(xhsm_core::Error::invalid_param(ENC_HINT))),
         })
     }
 
@@ -406,10 +388,8 @@ impl Sm4KeyHandle {
         data: PhpBytes,
         options: Option<&ZendHashTable>,
     ) -> Result<PhpBytes, PhpException> {
-        // parse_opts inside guard so Zend iteration panics → ERR_INTERNAL.
         guard(|| {
             let parsed = Sm4::parse_opts(options)?;
-            // Nested guard in encrypt_with_key_opts is fine (catch_unwind).
             Sm4::encrypt_with_key_opts(&self.inner, iv, data, parsed)
         })
     }
@@ -424,6 +404,78 @@ impl Sm4KeyHandle {
         guard(|| {
             let parsed = Sm4::parse_opts(options)?;
             Sm4::decrypt_with_key_opts(&self.inner, iv, data, parsed)
+        })
+    }
+
+    /// Encrypt and pack `IV ‖ ciphertext` into one wire blob (default GCM × BINARY).
+    ///
+    /// IV length follows mode (GCM 12 / CBC·CTR 16 / ECB 0). Outer `wire` encodes the pack.
+    #[php(optional = options)]
+    pub fn seal(
+        &self,
+        data: PhpBytes,
+        options: Option<&ZendHashTable>,
+    ) -> Result<PhpBytes, PhpException> {
+        guard(|| {
+            let parsed = Sm4::parse_opts(options)?;
+            let Sm4CryptoOptions {
+                mode,
+                aad,
+                allow_insecure_ecb,
+                wire,
+            } = parsed;
+            let opts = Sm4Options {
+                mode,
+                allow_insecure_ecb,
+            };
+            let iv_len = mode.iv_len();
+            let mut iv = if iv_len == 0 {
+                Vec::new()
+            } else {
+                SM4_ENGINE.generate_iv(mode).map_err(map_err)?
+            };
+            let ct = SM4_ENGINE
+                .encrypt(&self.inner, &iv, data.as_slice(), opts, aad.as_slice())
+                .map_err(map_err)?;
+            let mut packed = Vec::with_capacity(iv.len() + ct.len());
+            packed.extend_from_slice(&iv);
+            packed.extend_from_slice(&ct);
+            sm4::zeroize_iv(&mut iv);
+            Ok(encode_wire(&packed, wire))
+        })
+    }
+
+    /// Unpack `IV ‖ ciphertext` from `seal` and decrypt (Auth-blur on wire/shape fail).
+    #[php(optional = options)]
+    pub fn unseal(
+        &self,
+        blob: PhpBytes,
+        options: Option<&ZendHashTable>,
+    ) -> Result<PhpBytes, PhpException> {
+        guard(|| {
+            let parsed = Sm4::parse_opts(options)?;
+            let Sm4CryptoOptions {
+                mode,
+                aad,
+                allow_insecure_ecb,
+                wire,
+            } = parsed;
+            let opts = Sm4Options {
+                mode,
+                allow_insecure_ecb,
+            };
+            let packed = decode_wire(blob.as_slice(), wire).map_err(map_decrypt_err)?;
+            let iv_len = mode.iv_len();
+            if packed.len() < iv_len {
+                return Err(map_decrypt_err(xhsm_core::Error::auth("decrypt failed")));
+            }
+            let mut iv = packed[..iv_len].to_vec();
+            let ct = &packed[iv_len..];
+            let pt = SM4_ENGINE
+                .decrypt(&self.inner, &iv, ct, opts, aad.as_slice())
+                .map_err(map_decrypt_err)?;
+            sm4::zeroize_iv(&mut iv);
+            Ok(PhpBytes(pt))
         })
     }
 
@@ -442,13 +494,5 @@ impl Sm4KeyHandle {
     ) -> Result<crate::sm4::Sm4Gcm, PhpException> {
         let aad_bytes = aad.as_ref().map(|b| b.as_slice()).unwrap_or(&[]);
         crate::sm4::Sm4Gcm::from_core_key(&self.inner, iv.as_slice(), aad_bytes)
-    }
-
-    /// @deprecated Prefer `export(Encoding::BINARY)` or `export(Encoding::HEX)`.
-    #[php(name = "toHex")]
-    pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
-        ini::require_hex_allowed()?;
-        emit_to_hex_deprecated();
-        self.export("HEX".into())
     }
 }

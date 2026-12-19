@@ -30,23 +30,25 @@ function createVerify(sm2) {
     const policy = parsePolicy(options.policy || options.sigPolicy || 'LOW_S')
     const { isDer, wire } = resolveEncoding(options)
 
+    // Bad wire / shape → false (parity with PHP verify soft-fail; no Decode oracle).
     let sigHex
-    if (wire === 'HEX') {
-      sigHex = typeof sig === 'string' ? normalizeHex(sig) : binaryToHex(sig)
-    } else if (wire === 'BASE64') {
-      if (typeof sig !== 'string') {
-        throw new Error('BASE64 wire expects a string signature')
+    try {
+      if (wire === 'HEX') {
+        sigHex = typeof sig === 'string' ? normalizeHex(sig) : binaryToHex(sig)
+      } else if (wire === 'BASE64') {
+        if (typeof sig !== 'string') return false
+        sigHex = base64ToHex(sig)
+      } else if (wire === 'BASE64URL') {
+        if (typeof sig !== 'string') return false
+        sigHex = base64UrlToHex(sig)
+      } else if (wire === 'BINARY') {
+        sigHex = binaryToHex(sig)
+      } else {
+        throw new Error('unsupported wire encoding')
       }
-      sigHex = base64ToHex(sig)
-    } else if (wire === 'BASE64URL') {
-      if (typeof sig !== 'string') {
-        throw new Error('BASE64URL wire expects a string signature')
-      }
-      sigHex = base64UrlToHex(sig)
-    } else if (wire === 'BINARY') {
-      sigHex = binaryToHex(sig)
-    } else {
-      throw new Error('unsupported wire encoding')
+    } catch (e) {
+      if (e && e.message === 'unsupported wire encoding') throw e
+      return false
     }
 
     // sm-crypto arrayToHex uses .map(); TypedArray .map clamps to bytes — convert first.

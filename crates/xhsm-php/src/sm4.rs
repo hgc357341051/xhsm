@@ -2,15 +2,14 @@ use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
 use ext_php_rs::types::ZendHashTable;
 use xhsm_core::engine::{DefaultSm4Engine, Sm4Engine};
-use xhsm_core::format::{Sm4Mode, WireEncoding};
+use xhsm_core::format::{Sm4Mode, DEFAULT_CIPHER_WIRE};
 use xhsm_core::keys::Sm4Key;
 use xhsm_core::sm4::{self, CtrStream, GcmEncryptStream, Sm4Options};
 
 use crate::bytes::PhpBytes;
 use crate::exception::{guard, map_decrypt_err, map_err};
-use crate::ini;
 use crate::options::{parse_sm4_options, require_assoc, Sm4CryptoOptions};
-use crate::util::{decode_wire, encode_wire, sm4_key_hex};
+use crate::util::{decode_wire, encode_wire};
 
 const ENGINE: DefaultSm4Engine = DefaultSm4Engine;
 
@@ -40,20 +39,6 @@ impl Sm4 {
     pub fn nonce(mode: String) -> Result<PhpBytes, PhpException> {
         Self::generate_iv(mode)
     }
-
-    /// Create an incremental SM4-CTR cipher (encrypt ≡ decrypt).
-    ///
-    /// **Deprecated:** prefer `Sm4Key::ctrStream` (opaque key). Hex key path
-    /// respects `xhsm.allow_hex_keys` and remains for bootstrap only.
-    #[php(name = "ctrStream")]
-    pub fn ctr_stream(key_hex: String, iv_hex: String) -> Result<Sm4Ctr, PhpException> {
-        // Deprecation emitted inside Sm4Ctr::fromHex.
-        Sm4Ctr::from_hex(key_hex, iv_hex)
-    }
-}
-
-fn emit_hex_stream_deprecated(msg: &str) {
-    ext_php_rs::error::php_error(&ext_php_rs::flags::ErrorType::UserDeprecated, msg);
 }
 
 impl Sm4 {
@@ -122,7 +107,7 @@ impl Sm4 {
                 mode: Sm4Mode::Gcm,
                 aad: Vec::new(),
                 allow_insecure_ecb: false,
-                wire: WireEncoding::Hex,
+                wire: DEFAULT_CIPHER_WIRE,
             }),
             Some(ht) => {
                 require_assoc(ht).map_err(map_err)?;
@@ -141,24 +126,6 @@ pub struct Sm4Ctr {
 
 #[php_impl]
 impl Sm4Ctr {
-    /// Build from hex key + hex IV (16 bytes).
-    ///
-    /// **Deprecated:** prefer `Sm4Key::ctrStream` with opaque key material.
-    #[php(name = "fromHex")]
-    pub fn from_hex(key_hex: String, iv_hex: String) -> Result<Self, PhpException> {
-        emit_hex_stream_deprecated(
-            "Xhsm\\Sm4Ctr::fromHex / Sm4::ctrStream(hex) is deprecated; prefer Sm4Key::ctrStream",
-        );
-        guard(|| {
-            ini::require_hex_allowed()?;
-            let key = sm4_key_hex(&key_hex)?;
-            let mut iv = xhsm_core::codec::hex_decode(&iv_hex).map_err(map_err)?;
-            let stream = ENGINE.ctr_stream(&key, &iv).map_err(map_err)?;
-            sm4::zeroize_iv(&mut iv);
-            Ok(Self { inner: stream })
-        })
-    }
-
     /// XOR keystream over a binary chunk; returns binary.
     pub fn update(&mut self, data: PhpBytes) -> Result<PhpBytes, PhpException> {
         guard(|| {

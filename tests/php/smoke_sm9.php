@@ -67,9 +67,10 @@ if ($out !== $pt) {
 ok('SM9 encrypt/decrypt');
 
 try {
-    $raw = hex2bin($ct);
+    // Default wire BINARY since 1.9.0
+    $raw = $ct;
     $raw[strlen($raw) - 1] = $raw[strlen($raw) - 1] ^ "\x01";
-    $eusk->decrypt($id, bin2hex($raw));
+    $eusk->decrypt($id, $raw);
     fail('expected SM9 auth error');
 } catch (Xhsm\Exception $e) {
     if ($e->getCode() !== Xhsm\Exception::ERR_AUTH) {

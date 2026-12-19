@@ -1,18 +1,19 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.8.0 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.9.0 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
  * - Business `$data` / plaintext / AAD = PHP binary strings (may contain NUL).
- * - Import keys via Sm2PrivateKey::import / Sm4Key::import; prefer Encoding::BINARY.
- * - SM4 IV/nonce is raw binary (generateIv / nonce); ciphertext / signatures use Wire (default Hex).
+ * - Import keys via `import`; prefer Encoding::BINARY or Encoding::BASE64.
+ * - SM4 IV/nonce is raw binary; ciphertext default Wire::BINARY; signatures default DER×HEX.
  * - Decrypt returns binary plaintext; decrypt errors blur to ERR_AUTH (incl. bad wire / IV).
+ * - Verify bad wire → false (no ERR_DECODE oracle).
  * - Options: wrong-typed present keys OR unknown keys → ERR_INVALID_PARAM (Profile parity).
- * - php.ini: xhsm.allow_hex_keys (default 0 since 1.8.0), xhsm.scrub_zend_strings (default 0, experimental).
- * - Prefer Sm4Key::ctrStream / Sm3::hasher(); HEX Sm4::ctrStream / Sm4Ctr::fromHex / Sm3Hasher::__construct are deprecated.
- * - SM9 classes exist only when the extension is built with Cargo feature `sm9` (default off).
+ * - php.ini: xhsm.allow_hex_keys (default 0), xhsm.scrub_zend_strings (default 0, experimental).
+ * - Prefer Sm4Key::ctrStream / Sm3::hasher(); fromHex/toHex/HEX ctrStream/Sm3Hasher::__construct removed.
+ * - SM9 classes exist only when built with Cargo feature `sm9` (default off).
  */
 
 function xhsm_version(): string {}
@@ -48,8 +49,10 @@ namespace Xhsm {
     class Encoding
     {
         public const HEX = 'HEX';
-        /** Raw key bytes (prefer over HEX to avoid hex reinjection). */
+        /** Raw key bytes (prefer). */
         public const BINARY = 'BINARY';
+        /** Standard Base64 of raw key bytes (env-safe). */
+        public const BASE64 = 'BASE64';
     }
 
     class Codec
@@ -64,6 +67,18 @@ namespace Xhsm {
         public static function base64UrlEncode(string $data): string {}
         /** @return string binary; padding optional */
         public static function base64UrlDecode(string $data): string {}
+        /** Encode raw bytes with a Wire encoding. */
+        public static function encodeWire(string $data, string $wire): string {}
+        /** @return string binary */
+        public static function decodeWire(string $data, string $wire): string {}
+        /** Pack raw IV ‖ ciphertext (no wire). */
+        public static function packIvCt(string $iv, string $ciphertext): string {}
+        /**
+         * Unpack IV ‖ ciphertext.
+         * @param string $ivLenOrMode byte length as string ("12") or mode (GCM/CBC/CTR/ECB)
+         * @return list{string,string} [iv, ciphertext]
+         */
+        public static function unpackIvCt(string $blob, string $ivLenOrMode): array {}
     }
 
     class Sm2
@@ -85,14 +100,11 @@ namespace Xhsm {
 
     class Sm2PrivateKey
     {
-        public static function fromHex(string $hex): self {}
-        /** @param string $material HEX text or BINARY raw 32 bytes */
+        /** @param string $material HEX text, BINARY raw 32 bytes, or BASE64 of raw bytes */
         public static function import(string $encoding, string $material): self {}
-        /** HEX text or BINARY raw 32 bytes */
+        /** HEX / BINARY / BASE64 */
         public function export(string $encoding): string {}
-        /** @deprecated Prefer export(Encoding::BINARY) or export(Encoding::HEX) */
-        public function toHex(): string {}
-        /** @param array<string,mixed>|null $options sig, wire, policy, userId */
+        /** @param array<string,mixed>|null $options sig, wire, policy, userId (default DER×HEX, LowS) */
         public function sign(string $data, ?array $options = null): string {}
         /**
          * @param list<string> $messages
@@ -100,21 +112,18 @@ namespace Xhsm {
          * @return list<string>
          */
         public function signMany(array $messages, ?array $options = null): array {}
-        /** @param array<string,mixed>|null $options mode, wire (default Hex); leading 04 C1 accepted */
+        /** @param array<string,mixed>|null $options mode, wire (default BINARY); leading 04 C1 accepted */
         public function decrypt(string $ciphertext, ?array $options = null): string {}
     }
 
     class Sm2PublicKey
     {
-        public static function fromHex(string $hex): self {}
-        /** @param string $material HEX text or BINARY raw 64/65 bytes */
+        /** @param string $material HEX text, BINARY raw 64/65 bytes, or BASE64 */
         public static function import(string $encoding, string $material): self {}
         public function export(string $encoding): string {}
-        /** @deprecated Prefer export(Encoding::BINARY) or export(Encoding::HEX) */
-        public function toHex(): string {}
-        /** @param array<string,mixed>|null $options mode, wire, c1Prefix (GmSSL 65B C1 on encrypt) */
+        /** @param array<string,mixed>|null $options mode, wire (default BINARY), c1Prefix */
         public function encrypt(string $data, ?array $options = null): string {}
-        /** @param array<string,mixed>|null $options sig, wire, policy, userId */
+        /** Bad wire → false (no throw). @param array<string,mixed>|null $options sig, wire, policy, userId */
         public function verify(string $data, string $signature, ?array $options = null): bool {}
         /**
          * @param list<string> $messages
@@ -127,26 +136,35 @@ namespace Xhsm {
 
     class Sm4Key
     {
-        public static function fromHex(string $hex): self {}
-        /** @param string $material HEX text or BINARY raw 16 bytes */
+        /** Cryptographically random 16-byte key. */
+        public static function generate(): self {}
+        /** @param string $material HEX / BINARY 16 bytes / BASE64 */
         public static function import(string $encoding, string $material): self {}
         public function export(string $encoding): string {}
-        /** @deprecated Prefer export(Encoding::BINARY) or export(Encoding::HEX) */
-        public function toHex(): string {}
         /** Incremental SM4-CTR from opaque key + raw binary IV. */
         public function ctrStream(string $iv): Sm4Ctr {}
         /** Incremental SM4-GCM encrypt; AAD fixed at open. Tag via Sm4Gcm::finalize(). */
         public function gcmEncryptStream(string $iv, ?string $aad = null): Sm4Gcm {}
-        /** @param string $iv raw binary IV/nonce @param array<string,mixed>|null $options mode, aad, allowInsecureEcb, wire */
+        /** @param string $iv raw binary IV/nonce @param array<string,mixed>|null $options mode, aad, allowInsecureEcb, wire (default BINARY) */
         public function encrypt(string $iv, string $data, ?array $options = null): string {}
         public function decrypt(string $iv, string $data, ?array $options = null): string {}
+        /** Encrypt and pack IV ‖ CT into one wire blob (default GCM × BINARY). */
+        public function seal(string $data, ?array $options = null): string {}
+        /** Unpack seal blob and decrypt (Auth-blur). */
+        public function unseal(string $blob, ?array $options = null): string {}
     }
 
     class Sm3
     {
+        /** @return string lowercase hex */
         public static function hash(string $data): string {}
+        /** @return string raw 32 bytes */
+        public static function hashBinary(string $data): string {}
+        /** @return string lowercase hex */
         public static function hmac(string $key, string $data): string {}
-        /** Constant-time verify; $tag = raw 32 bytes or 64-char hex from hmac(). Bad shape → false (no throw). */
+        /** @return string raw 32 bytes */
+        public static function hmacBinary(string $key, string $data): string {}
+        /** Constant-time verify; $tag = raw 32 bytes or 64-char hex from hmac(). Bad shape → false. */
         public static function hmacVerify(string $key, string $data, string $tag): bool {}
         public static function hasher(): Sm3Hasher {}
     }
@@ -154,7 +172,10 @@ namespace Xhsm {
     class Sm3Hasher
     {
         public function update(string $data): void {}
+        /** @return string lowercase hex */
         public function digest(): string {}
+        /** @return string raw 32 bytes */
+        public function digestBinary(): string {}
     }
 
     class Sm4
@@ -168,13 +189,10 @@ namespace Xhsm {
         public static function generateIv(string $mode): string {}
         /** @return string raw binary IV/nonce */
         public static function nonce(string $mode): string {}
-        /** @deprecated Prefer Sm4Key::ctrStream; HEX path requires allow_hex_keys=1 */
-        public static function ctrStream(string $keyHex, string $ivHex): Sm4Ctr {}
     }
 
     class Sm4Ctr
     {
-        public static function fromHex(string $keyHex, string $ivHex): self {}
         /** @return string binary */
         public function update(string $data): string {}
     }
@@ -227,56 +245,41 @@ namespace Xhsm {
 
     class Sm9MasterPrivateKey
     {
-        public static function fromHex(string $hex): self {}
         public static function import(string $encoding, string $material): self {}
         public function export(string $encoding): string {}
-        /** @deprecated Prefer export(Encoding::BINARY) */
-        public function toHex(): string {}
         public function extractSignUserKey(string $id): Sm9UserSignPrivateKey {}
         public function extractEncUserKey(string $id): Sm9UserEncPrivateKey {}
     }
 
     class Sm9SignMasterPublicKey
     {
-        public static function fromHex(string $hex): self {}
         public static function import(string $encoding, string $material): self {}
         public function export(string $encoding): string {}
-        /** @deprecated Prefer export(Encoding::BINARY) */
-        public function toHex(): string {}
-        /** @param array<string,mixed>|null $options wire (default Hex) */
+        /** @param array<string,mixed>|null $options wire (default BINARY) */
         public function verify(string $id, string $data, string $signature, ?array $options = null): bool {}
     }
 
     class Sm9EncMasterPublicKey
     {
-        public static function fromHex(string $hex): self {}
         public static function import(string $encoding, string $material): self {}
         public function export(string $encoding): string {}
-        /** @deprecated Prefer export(Encoding::BINARY) */
-        public function toHex(): string {}
-        /** @param array<string,mixed>|null $options wire (default Hex) */
+        /** @param array<string,mixed>|null $options wire (default BINARY) */
         public function encrypt(string $id, string $data, ?array $options = null): string {}
     }
 
     class Sm9UserSignPrivateKey
     {
-        public static function fromHex(string $hex): self {}
         public static function import(string $encoding, string $material): self {}
         public function export(string $encoding): string {}
-        /** @deprecated Prefer export(Encoding::BINARY) */
-        public function toHex(): string {}
-        /** @param array<string,mixed>|null $options wire (default Hex) */
+        /** @param array<string,mixed>|null $options wire (default BINARY) */
         public function sign(string $data, Sm9SignMasterPublicKey $masterPublicKey, ?array $options = null): string {}
     }
 
     class Sm9UserEncPrivateKey
     {
-        public static function fromHex(string $hex): self {}
         public static function import(string $encoding, string $material): self {}
         public function export(string $encoding): string {}
-        /** @deprecated Prefer export(Encoding::BINARY) */
-        public function toHex(): string {}
-        /** @param array<string,mixed>|null $options wire (default Hex); auth/wire fail → ERR_AUTH */
+        /** @param array<string,mixed>|null $options wire (default BINARY); auth/wire fail → ERR_AUTH */
         public function decrypt(string $id, string $ciphertext, ?array $options = null): string {}
     }
 }

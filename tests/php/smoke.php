@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.8.0') {
+if (xhsm_version() !== '1.9.0') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -33,7 +33,16 @@ ok('Signature/Scenario/Sm9/Format absent');
 if (!method_exists('Xhsm\\Sm2', 'generateKeyPair') || method_exists('Xhsm\\Sm2', 'sign')) {
     fail('Sm2 static surface wrong (expect generateKeyPair only for crypto)');
 }
-ok('Sm2 key-centric surface');
+if (
+    method_exists('Xhsm\\Sm4Key', 'fromHex')
+    || method_exists('Xhsm\\Sm4Key', 'toHex')
+    || method_exists('Xhsm\\Sm2PrivateKey', 'fromHex')
+    || method_exists('Xhsm\\Sm4', 'ctrStream')
+    || method_exists('Xhsm\\Sm4Ctr', 'fromHex')
+) {
+    fail('HEX shims (fromHex/toHex/hex ctrStream) should be hard-removed in 1.9');
+}
+ok('Sm2 key-centric surface; HEX shims removed');
 
 $pair = Xhsm\Sm2::generateKeyPair();
 $sk = $pair->getPrivateKey();
@@ -49,9 +58,12 @@ if (!$pk->verify('hello', $sig)) {
 if ($pk->verify('hello!', $sig) !== false) {
     fail('bad message should verify false (not throw)');
 }
+if ($pk->verify('hello', 'zz', ['wire' => Xhsm\Wire::HEX]) !== false) {
+    fail('bad sig wire should verify false (not throw)');
+}
 ok('SM2 sign/verify');
 
-$ct = $pk->encrypt("\x00bin");
+$ct = $pk->encrypt("\x00bin"); // default wire BINARY since 1.9
 $pt = $sk->decrypt($ct);
 if ($pt !== "\x00bin") {
     fail('SM2 leading-zero plaintext');
@@ -59,9 +71,9 @@ if ($pt !== "\x00bin") {
 ok('SM2 encrypt/decrypt preserves leading zero');
 
 try {
-    $raw = hex2bin($ct);
+    $raw = $ct;
     $raw[70] = $raw[70] ^ "\x01";
-    $sk->decrypt(bin2hex($raw));
+    $sk->decrypt($raw);
     fail('expected C3 auth error');
 } catch (Xhsm\Exception $e) {
     if ($e->getCode() !== Xhsm\Exception::ERR_AUTH) {
@@ -83,17 +95,35 @@ if ($h->digest() !== Xhsm\Sm3::hash('abc')) {
 }
 ok('Sm3Hasher incremental');
 
+$gen = Xhsm\Sm4Key::generate();
+$genBin = $gen->export(Xhsm\Encoding::BINARY);
+if (!is_string($genBin) || strlen($genBin) !== 16) {
+    fail('Sm4Key::generate export BINARY len');
+}
+ok('Sm4Key::generate');
+
 $keyBin = hex2bin('0123456789abcdeffedcba9876543210');
 $sm4k = Xhsm\Sm4Key::import(Xhsm\Encoding::BINARY, $keyBin);
 $iv = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM);
 if (!is_string($iv) || strlen($iv) !== 12) {
     fail('GCM nonce must be 12 raw bytes');
 }
-$ct4 = $sm4k->encrypt($iv, 'payload');
+$ct4 = $sm4k->encrypt($iv, 'payload'); // default wire BINARY
 if ($sm4k->decrypt($iv, $ct4) !== 'payload') {
     fail('SM4 GCM default options roundtrip');
 }
-ok('SM4 GCM via handle (binary IV)');
+ok('SM4 GCM via handle (binary IV + default BINARY wire)');
+
+$sealed = $sm4k->seal('sealed-payload');
+if ($sm4k->unseal($sealed) !== 'sealed-payload') {
+    fail('Sm4Key::seal/unseal default GCM');
+}
+$packed = Xhsm\Codec::packIvCt($iv, $ct4);
+[$uIv, $uCt] = Xhsm\Codec::unpackIvCt($packed, 'GCM');
+if ($uIv !== $iv || $uCt !== $ct4) {
+    fail('Codec::packIvCt/unpackIvCt');
+}
+ok('Sm4Key::seal/unseal + Codec packIvCt');
 
 $ivCbc = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_CBC);
 if (strlen($ivCbc) !== 16) {
@@ -129,23 +159,23 @@ if (strpos($sigB64u, '+') !== false || strpos($sigB64u, '/') !== false) {
 }
 ok('Wire::BASE64_URL sign/verify');
 
-$ctHex = $pk->encrypt("\x00bin");
-$ctBin = $pk->encrypt("\x00bin", ['wire' => Xhsm\Wire::BINARY]);
-if (strlen($ctBin) * 2 !== strlen($ctHex)) {
-    fail('SM2-PKE Wire::BINARY length vs hex');
+$ctDefault = $pk->encrypt("\x00bin"); // BINARY default
+$ctHex = $pk->encrypt("\x00bin", ['wire' => Xhsm\Wire::HEX]);
+if (strlen($ctDefault) * 2 !== strlen($ctHex)) {
+    fail('SM2-PKE default BINARY length vs hex');
 }
-$ptBin = $sk->decrypt($ctBin, ['wire' => Xhsm\Wire::BINARY]);
+$ptBin = $sk->decrypt($ctDefault);
 if ($ptBin !== "\x00bin") {
-    fail('SM2-PKE Wire::BINARY decrypt');
+    fail('SM2-PKE default BINARY decrypt');
 }
-ok('SM2-PKE Wire::BINARY');
+ok('SM2-PKE default Wire::BINARY');
 
 $ivG = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM);
-$ct4b = $sm4k->encrypt($ivG, 'payload', ['mode' => Xhsm\Sm4::MODE_GCM, 'wire' => Xhsm\Wire::BINARY]);
-if ($sm4k->decrypt($ivG, $ct4b, ['mode' => Xhsm\Sm4::MODE_GCM, 'wire' => Xhsm\Wire::BINARY]) !== 'payload') {
-    fail('SM4 GCM Wire::BINARY');
+$ct4b = $sm4k->encrypt($ivG, 'payload', ['mode' => Xhsm\Sm4::MODE_GCM, 'wire' => Xhsm\Wire::HEX]);
+if ($sm4k->decrypt($ivG, $ct4b, ['mode' => Xhsm\Sm4::MODE_GCM, 'wire' => Xhsm\Wire::HEX]) !== 'payload') {
+    fail('SM4 GCM Wire::HEX opt-in');
 }
-ok('SM4 GCM Wire::BINARY');
+ok('SM4 GCM Wire::HEX opt-in');
 
 $ivCtr = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_CTR);
 $ctr = $sm4k->ctrStream($ivCtr);
@@ -158,12 +188,12 @@ if ($ctrDec->update($joined) !== 'hello stream') {
 }
 $oneshot = $sm4k->encrypt($ivCtr, 'hello stream', ['mode' => Xhsm\Sm4::MODE_CTR]);
 $ctr2 = $sm4k->ctrStream($ivCtr);
-if (bin2hex($ctr2->update('hello stream')) !== $oneshot) {
-    fail('Sm4Ctr must match one-shot CTR hex');
+if ($ctr2->update('hello stream') !== $oneshot) {
+    fail('Sm4Ctr must match one-shot CTR (BINARY wire)');
 }
 ok('Sm4Key::ctrStream streaming');
 
-// HEX key APIs denied by default (1.8.0)
+// HEX key import denied by default; HEX stream shims removed in 1.9
 try {
     Xhsm\Sm4Key::import(Xhsm\Encoding::HEX, '0123456789abcdeffedcba9876543210');
     fail('HEX import should be denied when allow_hex_keys=0');
@@ -172,15 +202,6 @@ try {
         fail('HEX import code=' . $e->getCode() . ' expected ERR_UNSUPPORTED');
     }
     ok('HEX key import denied (allow_hex_keys=0)');
-}
-try {
-    Xhsm\Sm4::ctrStream(bin2hex($keyBin), bin2hex($ivCtr));
-    fail('HEX ctrStream should be denied');
-} catch (Xhsm\Exception $e) {
-    if ($e->getCode() !== Xhsm\Exception::ERR_UNSUPPORTED) {
-        fail('HEX ctrStream code=' . $e->getCode());
-    }
-    ok('HEX Sm4::ctrStream denied');
 }
 
 $prof = Xhsm\Profile::fromArray([
@@ -285,7 +306,7 @@ ok('sig×wire + user_id alias');
 
 // Short / malformed SM2 ciphertext → ERR_AUTH (blur Decode vs Auth)
 try {
-    $sk->decrypt('00');
+    $sk->decrypt('00'); // BINARY default: short blob
     fail('short SM2 ct should throw');
 } catch (Xhsm\Exception $e) {
     if ($e->getCode() !== Xhsm\Exception::ERR_AUTH) {
@@ -294,9 +315,9 @@ try {
     ok('short SM2 ct → ERR_AUTH (oracle blur)');
 }
 
-// Invalid hex wire (was ERR_INVALID_FORMAT) must also blur → ERR_AUTH
+// Invalid hex wire (opt-in HEX) must also blur → ERR_AUTH
 try {
-    $sk->decrypt('zz');
+    $sk->decrypt('zz', ['wire' => Xhsm\Wire::HEX]);
     fail('invalid hex SM2 ct should throw');
 } catch (Xhsm\Exception $e) {
     if ($e->getCode() !== Xhsm\Exception::ERR_AUTH) {
@@ -399,16 +420,33 @@ if ($allow !== '0' && $allow !== 0 && $allow !== '') {
 }
 ok('xhsm.allow_hex_keys default=0');
 
-// Base64(env-style) → BINARY import (prod path when allow_hex_keys=0)
-$skB64 = base64_encode($skBin);
-$pkB64 = base64_encode($pkBin);
-$sk3 = Xhsm\Sm2PrivateKey::import(Xhsm\Encoding::BINARY, base64_decode($skB64, true));
-$pk3 = Xhsm\Sm2PublicKey::import(Xhsm\Encoding::BINARY, base64_decode($pkB64, true));
+// Encoding::BASE64 import/export (1.9.0)
+$skB64 = $sk->export(Xhsm\Encoding::BASE64);
+$pkB64 = $pk->export(Xhsm\Encoding::BASE64);
+$sk3 = Xhsm\Sm2PrivateKey::import(Xhsm\Encoding::BASE64, $skB64);
+$pk3 = Xhsm\Sm2PublicKey::import(Xhsm\Encoding::BASE64, $pkB64);
 $sigB64 = $sk3->sign('b64-bootstrap');
 if (!$pk3->verify('b64-bootstrap', $sigB64)) {
-    fail('Base64→BINARY bootstrap');
+    fail('Encoding::BASE64 import/export');
 }
-ok('Base64→BINARY bootstrap');
+$sm4B64 = $sm4k->export(Xhsm\Encoding::BASE64);
+$sm4k2 = Xhsm\Sm4Key::import(Xhsm\Encoding::BASE64, $sm4B64);
+$ivB = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM);
+if ($sm4k2->decrypt($ivB, $sm4k2->encrypt($ivB, 'b64-sm4')) !== 'b64-sm4') {
+    fail('Sm4Key Encoding::BASE64');
+}
+ok('Encoding::BASE64 import/export');
+
+$hb = Xhsm\Sm3::hashBinary('abc');
+if (!is_string($hb) || strlen($hb) !== 32 || Xhsm\Codec::hexEncode($hb) !== Xhsm\Sm3::hash('abc')) {
+    fail('Sm3::hashBinary');
+}
+$hh = Xhsm\Sm3::hasher();
+$hh->update('abc');
+if ($hh->digestBinary() !== $hb) {
+    fail('Sm3Hasher::digestBinary');
+}
+ok('Sm3 hashBinary/digestBinary');
 
 // Off-curve public key rejected at import
 try {
@@ -503,12 +541,16 @@ try {
     ok('SM4 options reject unknown key');
 }
 
-// Codec Base64URL (1.7.0)
+// Codec Base64URL + encodeWire (1.7 / 1.9)
 $b64u = Xhsm\Codec::base64UrlEncode('hello+/=');
 $back = Xhsm\Codec::base64UrlDecode($b64u);
 if ($back !== 'hello+/=') {
     fail('Codec base64Url roundtrip');
 }
-ok('Codec::base64UrlEncode/Decode');
+$wHex = Xhsm\Codec::encodeWire('ab', Xhsm\Wire::HEX);
+if ($wHex !== '6162' || Xhsm\Codec::decodeWire($wHex, Xhsm\Wire::HEX) !== 'ab') {
+    fail('Codec encodeWire/decodeWire');
+}
+ok('Codec::base64Url + encodeWire');
 
 echo "ALL PASSED\n";

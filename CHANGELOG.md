@@ -1,5 +1,30 @@
 # 更新日志
 
+## 1.9.0 — 生产使用（密钥 BASE64、密文 BINARY 默认、seal、硬删 HEX 壳）
+
+基于 1.8.0 的生产使用模拟。Binary 优先；不恢复 Scenario；无伪反调试。
+**对 PHP 破坏性：** 密文默认 `wire=BINARY`（SM4 / SM2-PKE / SM9）；硬删 `fromHex`/`toHex`/`Sm4::ctrStream(hex)`/`Sm4Ctr::fromHex`/裸 `Sm3Hasher::__construct`；验签坏 wire → `false`；`Wire`/`Encoding` 常量名修正为 `BASE64`（不再是 `BASE_64`）。
+签名默认仍为 DER×HEX（文本/JS 友好）。
+
+### 变更（破坏）
+
+- **密文默认 Wire::BINARY：** SM4 / SM2-PKE / SM9；需 hex 密文时显式 `'wire' => Wire::HEX`
+- **硬删 HEX 壳：** 仅保留 `import`/`export(Encoding::HEX)`（仍受 `allow_hex_keys` 门控）
+- **验签 soft-fail：** 坏签名 wire → `false`（含 `verifyMany` 逐项）；不再抛 `ERR_DECODE`
+- **`Encoding::BASE64` / `Wire::BASE64`：** 显式 `#[php(name)]`，与 stubs 一致
+
+### 新增
+
+- `Sm4Key::generate()`：随机 16 字节密钥
+- `Encoding::BASE64`：密钥 import/export（标准 Base64 of raw bytes；与 Profile `key_encoding` 对齐）
+- `Sm4Key::seal` / `unseal`：打包 `IV ‖ CT`（默认 GCM × BINARY）
+- `Codec::encodeWire` / `decodeWire` / `packIvCt` / `unpackIvCt`
+- `Sm3::hashBinary` / `hmacBinary`；`Sm3Hasher::digestBinary`
+
+### 文档
+
+- 根目录 README 改为中文**使用说明书**；CHANGELOG / migration / interop / threat-model / stubs / JS **1.9.0**
+
 ## 1.8.0 — 攻防加固（HEX 默认拒绝、二进制 IV、时序/DoS）
 
 基于 1.7.0 的攻防模拟加固。Binary 优先；不恢复 Scenario；无伪反调试。

@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Do **not** cache handles keyed by key hex (hex would linger as array keys in
  * long-lived workers). Prefer passing handles; material bootstrap uses a fingerprint.
  *
- * Default bootstrap encoding is **BASE64** (Base64 of raw key bytes → Encoding::BINARY).
+ * Default bootstrap encoding is **BASE64** (`Encoding::BASE64` since 1.9.0).
  * Prod with `xhsm.allow_hex_keys=0`: use BASE64 or BINARY — not HEX.
  * Sign/verify opts use orthogonal `sig`+`wire` (legacy format/fmt removed in 1.6.0).
  * One-shot HEX→BINARY migration (needs allow_hex_keys=1 once):
@@ -227,12 +227,7 @@ final class XhsmCrypto
     private static function importSm2Sk(string $material, string $encoding): \Xhsm\Sm2PrivateKey
     {
         return match ($encoding) {
-            'HEX' => \Xhsm\Sm2PrivateKey::import(\Xhsm\Encoding::HEX, $material),
-            'BINARY' => \Xhsm\Sm2PrivateKey::import(\Xhsm\Encoding::BINARY, $material),
-            'BASE64' => \Xhsm\Sm2PrivateKey::import(
-                \Xhsm\Encoding::BINARY,
-                self::b64($material)
-            ),
+            'HEX', 'BINARY', 'BASE64' => \Xhsm\Sm2PrivateKey::import($encoding, $material),
             default => throw new \InvalidArgumentException(
                 'encoding must be HEX, BINARY, or BASE64'
             ),
@@ -242,12 +237,7 @@ final class XhsmCrypto
     private static function importSm2Pk(string $material, string $encoding): \Xhsm\Sm2PublicKey
     {
         return match ($encoding) {
-            'HEX' => \Xhsm\Sm2PublicKey::import(\Xhsm\Encoding::HEX, $material),
-            'BINARY' => \Xhsm\Sm2PublicKey::import(\Xhsm\Encoding::BINARY, $material),
-            'BASE64' => \Xhsm\Sm2PublicKey::import(
-                \Xhsm\Encoding::BINARY,
-                self::b64($material)
-            ),
+            'HEX', 'BINARY', 'BASE64' => \Xhsm\Sm2PublicKey::import($encoding, $material),
             default => throw new \InvalidArgumentException(
                 'encoding must be HEX, BINARY, or BASE64'
             ),
@@ -257,24 +247,10 @@ final class XhsmCrypto
     private static function importSm4(string $material, string $encoding): \Xhsm\Sm4Key
     {
         return match ($encoding) {
-            'HEX' => \Xhsm\Sm4Key::import(\Xhsm\Encoding::HEX, $material),
-            'BINARY' => \Xhsm\Sm4Key::import(\Xhsm\Encoding::BINARY, $material),
-            'BASE64' => \Xhsm\Sm4Key::import(
-                \Xhsm\Encoding::BINARY,
-                self::b64($material)
-            ),
+            'HEX', 'BINARY', 'BASE64' => \Xhsm\Sm4Key::import($encoding, $material),
             default => throw new \InvalidArgumentException(
                 'encoding must be HEX, BINARY, or BASE64'
             ),
         };
-    }
-
-    private static function b64(string $material): string
-    {
-        $raw = base64_decode($material, true);
-        if ($raw === false || $raw === '') {
-            throw new \InvalidArgumentException('invalid Base64 key material');
-        }
-        return $raw;
     }
 }

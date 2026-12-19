@@ -24,6 +24,15 @@ impl Sm3 {
         })
     }
 
+    /// Hash binary `$data` → raw 32-byte digest.
+    #[php(name = "hashBinary")]
+    pub fn hash_binary(data: PhpBytes) -> Result<PhpBytes, PhpException> {
+        guard(|| {
+            let dig = ENGINE.hash(data.as_slice()).map_err(map_err)?;
+            Ok(PhpBytes(dig.to_vec()))
+        })
+    }
+
     /// HMAC-SM3; `$key` and `$data` are binary → hex.
     pub fn hmac(key: PhpBytes, data: PhpBytes) -> Result<String, PhpException> {
         guard(|| {
@@ -31,6 +40,17 @@ impl Sm3 {
                 .hmac(key.as_slice(), data.as_slice())
                 .map_err(map_err)?;
             Ok(codec::hex_encode(&tag))
+        })
+    }
+
+    /// HMAC-SM3 → raw 32-byte tag.
+    #[php(name = "hmacBinary")]
+    pub fn hmac_binary(key: PhpBytes, data: PhpBytes) -> Result<PhpBytes, PhpException> {
+        guard(|| {
+            let tag = ENGINE
+                .hmac(key.as_slice(), data.as_slice())
+                .map_err(map_err)?;
+            Ok(PhpBytes(tag.to_vec()))
         })
     }
 
@@ -44,8 +64,6 @@ impl Sm3 {
             let raw = match tag.as_slice() {
                 t if t.len() == 32 => t.to_vec(),
                 t if t.len() == 64 => {
-                    // Hex digest from Sm3::hmac — decode then compare.
-                    // Shape/decode failures → false (blur; do not throw on tag bytes).
                     let Some(s) = std::str::from_utf8(t).ok() else {
                         return Ok(false);
                     };
@@ -62,7 +80,7 @@ impl Sm3 {
         })
     }
 
-    /// Create an incremental SM3 hasher (`update` + `digest`).
+    /// Create an incremental SM3 hasher (`update` + `digest` / `digestBinary`).
     pub fn hasher() -> Sm3Hasher {
         Sm3Hasher::from_core(ENGINE.hasher())
     }
