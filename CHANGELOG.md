@@ -5,7 +5,8 @@
 Residual vulns/bugs + PHP/native crypto interop after 1.2.4. No R14/R16.
 
 ### Security / correctness
-- **Core decrypt ErrorKind blur:** SM2-PKE / SM4 public `decrypt` maps `InvalidFormat`/`InvalidParam`/`Decode`/`Auth` → single `Auth` (`decrypt failed`) for Rust/FFI consumers (PHP already blurred)
+- **Core decrypt ErrorKind blur:** SM2-PKE / SM4 public `decrypt` maps `InvalidFormat`/`InvalidParam`/`Decode`/`Auth` → single `Auth` (`decrypt failed`) for Rust/FFI consumers (PHP already blurred); ASN.1 parse/length included
+- **Profile:** reject empty `sk_env`/`pk_env`/`user_id` when set; disagreeing `c1Prefix`/`c1_prefix` → `InvalidParam`
 - **PHP options type-strict:** present known keys with wrong PHP type (e.g. `mode => 1`, `allowInsecureEcb => 1`) → `ERR_INVALID_PARAM` (no silent default); AAD read as binary zend bytes
 - **`Sm3::hmacVerify`:** constant-time HMAC-SM3 verify (raw 32B or 64-char hex tag)
 - **`toHex`:** HEX deny checked **before** `E_USER_DEPRECATED` when `allow_hex_keys=0`
