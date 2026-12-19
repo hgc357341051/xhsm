@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace app\common;
 
 /**
- * FastAdmin / ThinkPHP5 thin helper for xhsm ≥ 1.2.2 (example-level only).
+ * FastAdmin / ThinkPHP5 thin helper for xhsm ≥ 1.2.3 (example-level only).
  *
  * Requires: ext-xhsm ≥ 1.2, config from application/extra/xhsm.php
  * Profiles use `alg` (legacy `kind` still accepted).

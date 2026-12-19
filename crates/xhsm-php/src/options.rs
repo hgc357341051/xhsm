@@ -84,6 +84,9 @@ pub fn parse_sm2_verify_options(ht: &ZendHashTable) -> Result<Sm2VerifyOptions> 
 pub struct Sm2CipherOptions {
     pub mode: Sm2CipherMode,
     pub wire: WireEncoding,
+    /// When true on encrypt: emit GmSSL-style 65-byte C1 (`04||X||Y`).
+    /// Decrypt always dual-tries the prefix; this flag is encrypt-only.
+    pub c1_prefix: bool,
 }
 
 pub fn parse_sm2_cipher_options(ht: &ZendHashTable) -> Result<Sm2CipherOptions> {
@@ -92,7 +95,14 @@ pub fn parse_sm2_cipher_options(ht: &ZendHashTable) -> Result<Sm2CipherOptions> 
         None => Sm2CipherMode::C1C3C2,
     };
     let wire = parse_wire_opt(ht)?;
-    Ok(Sm2CipherOptions { mode, wire })
+    let c1_prefix = opt_bool(ht, "c1Prefix")
+        .or_else(|| opt_bool(ht, "c1_prefix"))
+        .unwrap_or(false);
+    Ok(Sm2CipherOptions {
+        mode,
+        wire,
+        c1_prefix,
+    })
 }
 
 /// Accept `sig`+`wire`, or legacy combined `fmt` / `format` (`DER_HEX`, …).

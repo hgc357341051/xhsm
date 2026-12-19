@@ -11,7 +11,9 @@ mod bytes;
 mod codec;
 mod exception;
 mod format;
+mod ini;
 mod key_handles;
+mod key_material;
 mod options;
 mod profile;
 mod sm2;
@@ -20,6 +22,7 @@ mod sm3;
 mod sm3_hasher;
 mod sm4;
 mod util;
+mod zend_scrub;
 
 use codec::Codec;
 use exception::Exception;
@@ -37,6 +40,7 @@ pub fn xhsm_version() -> String {
 }
 
 #[php_module]
+#[php(startup = "startup")]
 pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
     module
         .function(wrap_function!(xhsm_version))
@@ -55,4 +59,8 @@ pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
         .class::<Sm2PublicKeyHandle>()
         .class::<Sm4KeyHandle>()
         .class::<Profile>()
+}
+
+fn startup(ty: i32, mod_num: i32) -> i32 {
+    ini::startup(ty, mod_num)
 }

@@ -33,7 +33,10 @@ pub fn encrypt_with_pk(
 ) -> Result<PhpBytes, PhpException> {
     guard(|| {
         let parsed = parse_cipher_opts(options)?;
-        let ct = sm2::encrypt(pk, data.as_slice(), parsed.mode).map_err(map_err)?;
+        let mut ct = sm2::encrypt(pk, data.as_slice(), parsed.mode).map_err(map_err)?;
+        if parsed.c1_prefix {
+            ct = sm2::with_uncompressed_c1_prefix(&ct, parsed.mode).map_err(map_err)?;
+        }
         Ok(encode_wire(&ct, parsed.wire))
     })
 }
@@ -130,6 +133,7 @@ fn parse_cipher_opts(options: Option<&ZendHashTable>) -> Result<Sm2CipherOptions
         None => Ok(Sm2CipherOptions {
             mode: Sm2CipherMode::C1C3C2,
             wire: WireEncoding::Hex,
+            c1_prefix: false,
         }),
         Some(ht) => {
             require_assoc(ht).map_err(map_err)?;

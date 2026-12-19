@@ -1,4 +1,4 @@
-# Interop notes (xhsm 1.2.2)
+# Interop notes (xhsm 1.2.3)
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
@@ -71,9 +71,10 @@ Peer: `sm-crypto` **^0.5.0** (0.3.x has DSA forgery + weak-RNG advisories).
 | Decrypt errors | PHP binding blurs wire+malformed+auth → `ERR_AUTH` |
 
 **Peer pitfall:** GmSSL / Tongsuo often use **65-byte** C1 (`04\|\|X\|\|Y`).  
-Conversion: strip leading `04` before xhsm decrypt; prepend `04` when encrypting *to* those peers.  
+**xhsm ≥ 1.2.3 decrypt:** dual-tries canonical 64B C1, then strips a leading `04` on Auth/Decode fail.  
+**Encrypt to those peers:** PHP `['c1Prefix' => true]` or Rust `with_uncompressed_c1_prefix`.  
 **sm-crypto ≥ 0.5:** ciphertext C1 is **64B X‖Y without `04`** (same layout as xhsm); format locked by `tests/vectors/sm2_pke_format.json` + live Node check.  
-**GmSSL / Tongsuo PKE decrypt roundtrip** still not claimed (no committed peer CT+SK).
+**GmSSL CLI capture** of third-party CT+SK still optional; synthetic prefix lock is in `sm2_pke_gmssl_c1.json` + core unit tests.
 
 ---
 
@@ -103,8 +104,8 @@ Conversion: strip leading `04` before xhsm decrypt; prepend `04` when encrypting
 | Stack | SM2 / SM3 / SM4 | Wire vs xhsm | Status |
 | --- | --- | --- | --- |
 | **Stock PHP `openssl` / `sodium`** | **No** SM* on common distro builds | N/A | Use for TLS/RSA/AES only |
-| **Tongsuo / GmSSL-linked PHP** | Possible with custom builds | Often 65B C1 + `04`; ASN.1 habits differ | Peer only after vector lock |
-| **GmSSL CLI / libgmssl** | Yes | Same C1 pitfall | No bridge example in-repo |
+| **Tongsuo / GmSSL-linked PHP** | Possible with custom builds | Often 65B C1 + `04`; ASN.1 habits differ | Decrypt dual-try ≥ 1.2.3; encrypt `c1Prefix` |
+| **GmSSL CLI / libgmssl** | Yes | Same C1 form | Synthetic prefix lock in-repo; no CLI bridge |
 | **PECL / ext-sm\*** | Varies | Unstandardized | Treat formats as untrusted |
 | **pure-PHP SM libs** | Slow; format drift | Often hex + C1-with-04 | Vector-lock required |
 | **`sm-crypto` ≥ 0.5 / miniprogram** | Yes | RAW hex default; DER via `der:true`; PKE C1 **64B** (no `04`) | Verify via `xhsm-verify`; encrypt **not** wrapped |
@@ -145,4 +146,4 @@ Interop is **claimed only** with committed KAT / cross-lang vectors.
 
 | Exists today | Missing |
 | --- | --- |
-| Core SM4-GCM KATs; SM2 LowS unit tests; PHP smoke; `xhsm-verify` signature vectors; SM2-PKE **format** lock (`sm2_pke_format.json` + sm-crypto live layout) | GmSSL / Tongsuo **decrypt** KAT (65B C1); full PHP↔sm-crypto PKE roundtrip in CI; PECL peers |
+| Core SM4-GCM KATs; SM2 LowS unit tests; PHP smoke; `xhsm-verify` signature vectors; SM2-PKE **format** lock; GmSSL-style C1 dual-try unit test + `sm2_pke_gmssl_c1.json` | Third-party GmSSL CLI CT capture; full PHP↔sm-crypto PKE roundtrip in CI; PECL peers |

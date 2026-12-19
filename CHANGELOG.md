@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.2.3 — Post-1.2.2 deep-dig hardening
+
+Residual vulns/bugs + PHP/native crypto interop after 1.2.2. No R14/R16. Breaking if you rely on HEX keys with `xhsm.allow_hex_keys=0`.
+
+### Fixed
+
+- SM2-PKE decrypt accepts GmSSL/Tongsuo **65-byte C1** (`04||X||Y`) via dual-try; encrypt option `c1Prefix` / core `with_uncompressed_c1_prefix`
+- SM4 decrypt blurs **IV hex / IV length** (`InvalidFormat` / `InvalidParam`) with wire+crypto → `ERR_AUTH`
+- SM2 private key **range check** (`0 < sk < n`) at import, not only at first use
+- `PhpBytes` Drop zeroize + redacted `Debug` (less accidental log leakage)
+
+### Added
+
+- INI `xhsm.allow_hex_keys` (default `1`, SYSTEM): when `0`, deny HEX `fromHex`/`import`/`export`/`toHex`/`Sm4Ctr::fromHex`
+- INI `xhsm.scrub_zend_strings` (default `0`, SYSTEM): experimental best-effort wipe of unique non-interned zend_strings after key material copy
+- Real `E_USER_DEPRECATED` on `toHex()` when HEX remains allowed
+- Vector lock notes `tests/vectors/sm2_pke_gmssl_c1.json`
+
+### Docs
+
+- Threat model / interop / migration for HEX ini gate, Zend scrub limits, GmSSL C1 dual-try
+
 ## 1.2.2 — Post-1.2.1 deep-dig hardening
 
 Residual security / interop pass after 1.2.1. No R14/R16.

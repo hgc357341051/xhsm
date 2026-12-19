@@ -17,7 +17,7 @@
     "gmssl_tongsuo": {
       "c1_bytes": 65,
       "c1_prefix_04": true,
-      "notes": "Strip leading 04 before xhsm decrypt; no committed decrypt KAT yet"
+      "notes": "xhsm ≥ 1.2.3 decrypt dual-tries leading 04; see sm2_pke_gmssl_c1.json + core unit test"
     }
   }
 }

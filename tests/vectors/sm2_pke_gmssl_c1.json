@@ -1,0 +1,22 @@
+{
+  "title": "SM2-PKE GmSSL-style C1 prefix lock (synthetic peer form)",
+  "notes": [
+    "xhsm encrypt emits C1=64B X||Y (no 04). GmSSL/Tongsuo often use 65B 04||X||Y.",
+    "Decrypt dual-tries: canonical 64B first, then strip leading 04 on Auth/Decode fail.",
+    "Encrypt to those peers: options c1Prefix=true (PHP) or with_uncompressed_c1_prefix (Rust).",
+    "This file locks the conversion contract; live roundtrip is in xhsm-core sm2::tests::gmssl_style_c1_prefix_decrypt_roundtrip.",
+    "No production private keys. Full third-party GmSSL CLI capture still optional."
+  ],
+  "xhsm_canonical": {
+    "c1_bytes": 64,
+    "c1_prefix_04": false,
+    "layout": "C1(64) || C3(32) || C2(n)"
+  },
+  "gmssl_tongsuo_style": {
+    "c1_bytes": 65,
+    "c1_prefix_04": true,
+    "layout": "04 || C1(64) || C3(32) || C2(n)  (for C1C3C2)",
+    "decrypt": "accepted by xhsm ≥ 1.2.3 via dual-try",
+    "encrypt_from_xhsm": "prepend 04 to canonical CT (c1Prefix option)"
+  }
+}
