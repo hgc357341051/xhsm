@@ -85,6 +85,22 @@ impl Error {
     pub const fn auth(message: &'static str) -> Self {
         Self::new(ErrorKind::Auth, message)
     }
+
+    /// Blur attacker-influenced decrypt failures to a single [`ErrorKind::Auth`].
+    ///
+    /// Maps `InvalidFormat` / `InvalidParam` / `Decode` / `Auth` → `Auth` with a
+    /// generic message so Rust/FFI consumers cannot oracle wire vs integrity
+    /// (PHP bindings already blur; core public decrypt APIs do the same ≥ 1.2.5).
+    /// Leaves `InvalidKey` / `Internal` / `Unsupported` unchanged.
+    pub fn blur_decrypt(self) -> Self {
+        match self.kind() {
+            ErrorKind::InvalidFormat
+            | ErrorKind::InvalidParam
+            | ErrorKind::Decode
+            | ErrorKind::Auth => Self::auth("decrypt failed"),
+            _ => self,
+        }
+    }
 }
 
 impl fmt::Display for Error {

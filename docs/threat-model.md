@@ -1,20 +1,22 @@
 # Threat model (short)
 
-## In scope (1.2.4+)
+## In scope (1.2.5+)
 
 - Integrity of SM2-PKE via C3 check (`ERR_AUTH` on tamper)
 - No padding-oracle detail on CBC/ECB decrypt failures (blurred message)
-- PHP decrypt boundary blurs **wire decode + crypto** failures (`InvalidFormat` / `Decode` / `Auth`) → single `ERR_AUTH` for SM2-PKE / SM4 decrypt (limits ciphertext-format oracles); SM4 also blurs bad **IV hex / length** (`InvalidParam`)
+- **Core + PHP** decrypt boundaries blur attacker-influenced failures (`InvalidFormat` / `InvalidParam` / `Decode` / `Auth`) → single `Auth` / `ERR_AUTH` for SM2-PKE / SM4 decrypt (no wire/IV/format oracle for Rust/FFI or PHP)
+- Crypto **options** reject wrong-typed present keys (no silent default); AAD is binary-safe
 - No process-global crypto registry (FPM / Swoole / Hyperf / **webman** / Octane)
 - SM9 disabled by default (no tempfile private keys)
 - Keys zeroized in Rust newtypes; PKE KDF / shared-secret coords / candidate plaintext wiped on fail paths; never echo keys in tests/logs
 - PHP FFI panic boundary: Rust panics on crypto entry points map to `ERR_INTERNAL` (do not abort the worker)
 - Opaque `Sm2PrivateKey` / `Sm4Key` are the only crypto entry points; prefer `export(Encoding::BINARY)`; HEX/`toHex` are explicit boundary calls; serialize/`__debugInfo` redact or deny
-- Production may set `xhsm.allow_hex_keys=0` (php.ini SYSTEM) to **deny** HEX import/export/`toHex`/`fromHex`; bootstrap via BINARY file or Base64→BINARY
+- **`xhsm.allow_hex_keys` default stays `1`** (compat); production **should set `0`** (php.ini SYSTEM) to deny HEX import/export/`toHex`/`fromHex`; bootstrap via BINARY file or Base64→BINARY
 - SM2 public keys validated **on-curve at import** (off-curve rejected as `InvalidKey`)
 - SM2 verify: invalid signature → `false`; unparseable wire encoding → `ERR_DECODE` (verify path; decrypt blurs)
 - SM2 sign **and** verify default **low-s** (PHP + `xhsm-verify`); pass `PERMISSIVE` only for legacy high-s peers; unknown JS policy **throws**
 - SM2-PKE decrypt accepts GmSSL-style leading `04` C1 via dual-try (canonical 64B preferred)
+- Prefer `Sm3::hmacVerify` / core `hmac_verify` over raw `==` on HMAC tags
 
 ## Out of scope / documented limits
 

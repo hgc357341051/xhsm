@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.2.4 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.2.5 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -9,7 +9,8 @@
  * - Import keys via Sm2PrivateKey::import / Sm4Key::import; prefer Encoding::BINARY.
  * - Ciphertext / signatures / digests use Wire encoding (default Hex).
  * - Decrypt returns binary plaintext; decrypt errors blur to ERR_AUTH (incl. bad wire / IV).
- * - php.ini: xhsm.allow_hex_keys (default 1), xhsm.scrub_zend_strings (default 0, experimental).
+ * - Options: wrong-typed present keys → ERR_INVALID_PARAM (no silent defaults).
+ * - php.ini: xhsm.allow_hex_keys (default 1 for compat; prod should set 0), xhsm.scrub_zend_strings (default 0, experimental).
  * - Prod: allow_hex_keys=0 + Base64/file BINARY bootstrap (see docs/migration-v1.1.md).
  */
 
@@ -125,6 +126,8 @@ namespace Xhsm {
     {
         public static function hash(string $data): string {}
         public static function hmac(string $key, string $data): string {}
+        /** Constant-time verify; $tag = raw 32 bytes or 64-char hex from hmac(). */
+        public static function hmacVerify(string $key, string $data, string $tag): bool {}
         public static function hasher(): Sm3Hasher {}
     }
 

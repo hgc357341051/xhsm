@@ -98,8 +98,8 @@ function base64UrlToHex(b64url) {
 }
 
 /**
- * Binary (string or Uint8Array / Buffer) → lowercase hex.
- * @param {string|Uint8Array|Buffer|ArrayLike<number>} data
+ * Binary (string, Uint8Array / Buffer, ArrayBuffer, or ArrayLike) → lowercase hex.
+ * @param {string|Uint8Array|Buffer|ArrayBuffer|ArrayLike<number>} data
  * @returns {string}
  */
 function binaryToHex(data) {
@@ -107,6 +107,19 @@ function binaryToHex(data) {
   if (typeof data === 'string') {
     bytes = []
     for (let i = 0; i < data.length; i++) bytes.push(data.charCodeAt(i) & 0xff)
+  } else if (typeof ArrayBuffer !== 'undefined' && data instanceof ArrayBuffer) {
+    bytes = Array.prototype.slice.call(new Uint8Array(data))
+  } else if (
+    data &&
+    typeof data.byteLength === 'number' &&
+    typeof data.byteOffset === 'number' &&
+    data.buffer &&
+    typeof data.length === 'number'
+  ) {
+    // TypedArray / Buffer view — use byteOffset/byteLength (not underlying buffer alone).
+    bytes = Array.prototype.slice.call(
+      new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+    )
   } else if (data && typeof data.length === 'number') {
     bytes = Array.prototype.slice.call(data)
   } else {

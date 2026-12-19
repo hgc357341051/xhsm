@@ -1,7 +1,7 @@
 //! PHP INI gates for xhsm.
 //!
-//! - `xhsm.allow_hex_keys` (default `1`): when `0`, HEX import/export/`toHex`/`fromHex`
-//!   are denied. Prefer `Encoding::BINARY`. Set in `php.ini` for production hardening.
+//! - `xhsm.allow_hex_keys` (default `1` for compat): when `0`, HEX import/export/`toHex`/`fromHex`
+//!   are denied. Prefer `Encoding::BINARY`. **Production should set `0`** in `php.ini` (SYSTEM).
 //! - `xhsm.scrub_zend_strings` (default `0`): experimental best-effort wipe of unique
 //!   non-interned zend_strings after key material is copied into Rust.
 

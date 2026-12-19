@@ -2,6 +2,7 @@
 
 use hmac::{Hmac, Mac};
 use sm3::{Digest, Sm3 as Sm3Digest};
+use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
 use crate::codec;
@@ -91,6 +92,15 @@ pub fn hmac_hex(key: &[u8], data: &[u8]) -> Result<String> {
     Ok(codec::hex_encode(&hmac(key, data)?))
 }
 
+/// Constant-time HMAC-SM3 verify. Wrong length → `Ok(false)` (no oracle on tag size).
+pub fn hmac_verify(key: &[u8], data: &[u8], tag: &[u8]) -> Result<bool> {
+    let expected = hmac(key, data)?;
+    if tag.len() != expected.len() {
+        return Ok(false);
+    }
+    Ok(bool::from(expected.as_slice().ct_eq(tag)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,6 +142,16 @@ mod tests {
             hmac_hex(b"key", b"The quick brown fox").unwrap(),
             "8d54716c0553990422ad09e63a7237386696a8952f64e546a4dee3b89a931a35"
         );
+    }
+
+    #[test]
+    fn hmac_verify_accepts_and_rejects() {
+        let tag = hmac(b"key", b"data").unwrap();
+        assert!(hmac_verify(b"key", b"data", &tag).unwrap());
+        assert!(!hmac_verify(b"key", b"data", &tag[..31]).unwrap());
+        let mut bad = tag;
+        bad[0] ^= 1;
+        assert!(!hmac_verify(b"key", b"data", &bad).unwrap());
     }
 
     #[test]

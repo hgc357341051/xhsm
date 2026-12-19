@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.2.4') {
+if (xhsm_version() !== '1.2.5') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -344,5 +344,50 @@ Xhsm\Profile::fromArray([
     'key_encoding' => 'BASE64',
 ]);
 ok('Profile key_encoding=BASE64');
+
+// Crypto options: wrong-typed present keys must not silently default
+try {
+    $sm4k->encrypt($iv, 'x', ['mode' => 1]);
+    fail('wrong-typed mode should throw');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_INVALID_PARAM) {
+        fail('wrong-typed mode code=' . $e->getCode());
+    }
+    ok('options reject wrong-typed mode');
+}
+try {
+    $sm4k->encrypt($iv, 'x', ['allowInsecureEcb' => 1]);
+    fail('int allowInsecureEcb should throw');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_INVALID_PARAM) {
+        fail('int allowInsecureEcb code=' . $e->getCode());
+    }
+    ok('options reject int allowInsecureEcb');
+}
+
+// Binary AAD (non-UTF-8) must bind, not fall back to empty
+$aadBin = "\x80\xffaad";
+$ivGcm = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_GCM);
+$ctAad = $sm4k->encrypt($ivGcm, 'aad-pt', ['aad' => $aadBin, 'wire' => Xhsm\Wire::BINARY]);
+$ptAad = $sm4k->decrypt($ivGcm, $ctAad, ['aad' => $aadBin, 'wire' => Xhsm\Wire::BINARY]);
+if ($ptAad !== 'aad-pt') {
+    fail('binary AAD roundtrip');
+}
+try {
+    $sm4k->decrypt($ivGcm, $ctAad, ['aad' => '', 'wire' => Xhsm\Wire::BINARY]);
+    fail('wrong AAD should fail auth');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_AUTH) {
+        fail('wrong AAD code=' . $e->getCode());
+    }
+    ok('binary AAD binds + wrong AAD → ERR_AUTH');
+}
+
+// HMAC verify (hex tag from hmac)
+$mac = Xhsm\Sm3::hmac('k', 'm');
+if (!Xhsm\Sm3::hmacVerify('k', 'm', $mac) || Xhsm\Sm3::hmacVerify('k', 'm', '00' . substr($mac, 2))) {
+    fail('hmacVerify');
+}
+ok('Sm3::hmacVerify');
 
 echo "ALL PASSED\n";

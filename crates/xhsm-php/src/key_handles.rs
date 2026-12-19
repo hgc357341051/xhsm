@@ -136,6 +136,8 @@ impl Sm2PrivateKeyHandle {
     /// @deprecated Prefer `export(Encoding::BINARY)` or `export(Encoding::HEX)`.
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        // Deny before deprecation noise when HEX is gated off.
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }
@@ -241,6 +243,7 @@ impl Sm2PublicKeyHandle {
 
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }
@@ -412,6 +415,7 @@ impl Sm4KeyHandle {
     /// @deprecated Prefer `export(Encoding::BINARY)` or `export(Encoding::HEX)`.
     #[php(name = "toHex")]
     pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
+        ini::require_hex_allowed()?;
         emit_to_hex_deprecated();
         self.export("HEX".into())
     }

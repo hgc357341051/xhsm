@@ -125,8 +125,9 @@ pub fn decrypt(
     opts: Sm4Options,
     aad: &[u8],
 ) -> Result<Vec<u8>> {
+    // Keep ECB policy as precise InvalidParam (caller misconfig, not CT oracle).
     check_ecb_policy(opts)?;
-    match opts.mode {
+    let result = match opts.mode {
         Sm4Mode::Ecb => {
             use ecb::cipher::block_padding::Pkcs7;
             use ecb::cipher::{BlockDecryptMut, KeyInit};
@@ -157,7 +158,9 @@ pub fn decrypt(
             Ok(buf)
         }
         Sm4Mode::Gcm => gcm::decrypt(key.as_bytes(), iv, ciphertext, aad),
-    }
+    };
+    // Blur IV length / short CT / tag / padding → single Auth for Rust/FFI consumers.
+    result.map_err(Error::blur_decrypt)
 }
 
 fn check_ecb_policy(opts: Sm4Options) -> Result<()> {
@@ -227,7 +230,8 @@ mod tests {
         assert_eq!(decrypt(&key, &iv, &ct, opts, &[]).unwrap(), b"hello xhsm");
 
         let err = decrypt(&key, &iv, &ct[..ct.len() - 1], opts, &[]).unwrap_err();
-        assert_eq!(err.message(), DECRYPT_FAILED);
+        assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
+        assert_eq!(err.message(), "decrypt failed");
     }
 
     #[test]
@@ -272,10 +276,11 @@ mod tests {
             mode: Sm4Mode::Gcm,
             allow_insecure_ecb: false,
         };
+        // Public decrypt blurs InvalidParam (bad IV) / Decode (short) → Auth.
         let err = decrypt(&key, &[0u8; 11], &[0u8; 16], opts, &[]).unwrap_err();
-        assert_eq!(err.kind(), crate::error::ErrorKind::InvalidParam);
+        assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
         let err = decrypt(&key, &[0u8; 12], &[0u8; 8], opts, &[]).unwrap_err();
-        assert_eq!(err.kind(), crate::error::ErrorKind::Decode);
+        assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
     }
 
     #[test]

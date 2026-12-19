@@ -94,13 +94,15 @@ pub fn encrypt(pk: &Sm2PublicKey, plaintext: &[u8], mode: Sm2CipherMode) -> Resu
 /// C1 (`04||X||Y`). When the ciphertext starts with `0x04` and is long enough,
 /// a failed canonical attempt is retried after stripping the prefix (dual-try).
 pub fn decrypt(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
-    match decrypt_fixed_c1(sk, ciphertext, mode) {
+    // Dual-try sees precise Decode/Auth from fixed_c1; blur only on the way out.
+    let result = match decrypt_fixed_c1(sk, ciphertext, mode) {
         Ok(pt) => Ok(pt),
         Err(err) if may_retry_gmssl_c1_prefix(ciphertext, mode, &err) => {
             decrypt_fixed_c1(sk, &ciphertext[1..], mode)
         }
         Err(err) => Err(err),
-    }
+    };
+    result.map_err(Error::blur_decrypt)
 }
 
 /// True when `ciphertext` looks like GmSSL 65B C1 (`04` + 64B XY) and the first
@@ -256,6 +258,11 @@ fn split_cipher(ciphertext: &[u8], mode: Sm2CipherMode) -> Result<(&[u8], &[u8],
 }
 
 fn decrypt_asn1(sk: &Sm2PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>> {
+    // Blur parse/length Decode and crypto Auth together — no ASN.1 format oracle.
+    decrypt_asn1_inner(sk, ciphertext).map_err(Error::blur_decrypt)
+}
+
+fn decrypt_asn1_inner(sk: &Sm2PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>> {
     let (x, y, c3, c2) = yasna::parse_der(ciphertext, |reader| {
         reader.read_sequence(|reader| {
             let x = reader.next().read_biguint()?;

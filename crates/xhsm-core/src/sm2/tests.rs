@@ -95,7 +95,8 @@ fn empty_plaintext_allowed() {
 fn short_ciphertext_errors_not_panic() {
     let kp = generate_keypair().unwrap();
     let err = decrypt_auto(&kp.private_key, &[0u8; 10], Sm2CipherMode::C1C3C2).unwrap_err();
-    assert_eq!(err.kind(), crate::error::ErrorKind::Decode);
+    // Public decrypt blurs Decode → Auth (no format oracle for Rust/FFI).
+    assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
 }
 
 #[test]
@@ -144,10 +145,7 @@ fn gmssl_dual_try_does_not_accept_too_short_prefix() {
     let kp = generate_keypair().unwrap();
     let short = vec![0x04u8; MIN_CIPHER_LEN]; // len == MIN, dual-try requires len > MIN
     let err = decrypt_auto(&kp.private_key, &short, Sm2CipherMode::C1C3C2).unwrap_err();
-    assert!(matches!(
-        err.kind(),
-        crate::error::ErrorKind::Decode | crate::error::ErrorKind::Auth
-    ));
+    assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
 }
 
 #[test]
@@ -158,6 +156,19 @@ fn asn1_decrypt_does_not_reenter_gmssl_dual_try() {
     let ct = encrypt(&kp.public_key, msg, Sm2CipherMode::Asn1).unwrap();
     let pt = decrypt_auto(&kp.private_key, &ct, Sm2CipherMode::Asn1).unwrap();
     assert_eq!(pt, msg);
+}
+
+#[test]
+fn asn1_decrypt_blurs_parse_and_tamper() {
+    let kp = generate_keypair().unwrap();
+    let mut ct = encrypt(&kp.public_key, b"asn1-blur", Sm2CipherMode::Asn1).unwrap();
+    // Garbage DER → same Auth as integrity tamper (no format oracle).
+    let garbage = decrypt_auto(&kp.private_key, b"\x30\x00", Sm2CipherMode::Asn1).unwrap_err();
+    assert_eq!(garbage.kind(), crate::error::ErrorKind::Auth);
+    // Flip a late byte (cipher / hash region) — still Auth.
+    *ct.last_mut().unwrap() ^= 0x01;
+    let tamper = decrypt_auto(&kp.private_key, &ct, Sm2CipherMode::Asn1).unwrap_err();
+    assert_eq!(tamper.kind(), crate::error::ErrorKind::Auth);
 }
 
 #[test]

@@ -8,7 +8,7 @@
 // 全部 pass 时 exit 0，有 fail 时 exit 1。末尾打印总结 `codec.test: N/N passed`。
 
 const crypto = require('crypto')
-const { base64ToHex, hexToBase64 } = require('../src/codec')
+const { base64ToHex, hexToBase64, base64UrlToHex, binaryToHex } = require('../src/codec')
 
 let pass = 0
 let fail = 0
@@ -80,6 +80,15 @@ for (let i = 0; i < 10; i++) {
   const fromBuffer = Buffer.from(b64, 'base64').toString('hex')
   check(`Buffer 对照 #${i + 1} (${byteLen}B) b64=${b64.slice(0, 16)}...`, fromCodec, fromBuffer)
 }
+
+// ---------- 4. base64Url / binaryToHex (ArrayBuffer) ----------
+console.log('--- base64UrlToHex / binaryToHex ---')
+check('base64UrlToHex("-_8")', base64UrlToHex('-_8'), base64ToHex('+/8='))
+check("binaryToHex('AB')", binaryToHex('AB'), '4142')
+const u8 = new Uint8Array([0xde, 0xad])
+check('binaryToHex(Uint8Array)', binaryToHex(u8), 'dead')
+const ab = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength)
+check('binaryToHex(ArrayBuffer)', binaryToHex(ab), 'dead')
 
 // ---------- 总结 ----------
 const total = pass + fail

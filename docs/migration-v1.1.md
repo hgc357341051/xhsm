@@ -6,16 +6,17 @@ Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and m
 |-------|--------|
 | 1.1 Wire | Optional `wire => BINARY` / `BASE64_URL`; SM4/SM2-PKE ciphertext `wire` (IV hex) |
 | Export | Prefer `$key->export(Encoding::BINARY)`; HEX for env bootstrap; `toHex()` → `E_USER_DEPRECATED` |
-| HEX gate | Prod may set `xhsm.allow_hex_keys=0` in `php.ini` (SYSTEM) to deny HEX import/export |
+| HEX gate | **Default `allow_hex_keys=1`** (compat). Prod **should** set `=0` in `php.ini` (SYSTEM) to deny HEX import/export |
 | Prod HEX=0 | Prefer env `key_encoding=BASE64` (Base64 of raw key bytes) or file BINARY; one-shot migrate while HEX still allowed |
 | Zend scrub | Optional `xhsm.scrub_zend_strings=1` — experimental; often no-op under COW; BASE64→decode can yield a unique buffer scrub can wipe |
 | Profile | Unknown keys / wrong-typed values throw; `kind` accepted as alias of `alg`; **no** `format`+`sig`/`wire` mix; optional `key_encoding`, PKE `c1Prefix` |
-| Options | `format` ≡ `fmt`; `user_id` ≡ `userId`; mixed welded+orthogonal rejected; PKE `c1Prefix` for GmSSL peers |
-| Decrypt | PHP maps wire+malformed+auth (+ SM4 IV) failures to `ERR_AUTH`; PKE accepts optional leading `04` C1 |
+| Options | Wrong-typed present keys rejected (≥ 1.2.5); `format` ≡ `fmt`; `user_id` ≡ `userId`; AAD binary-safe; PKE `c1Prefix` |
+| Decrypt | Core + PHP blur wire/IV/malformed/auth → `Auth` / `ERR_AUTH`; PKE accepts optional leading `04` C1 |
 | Public key | Off-curve / malformed points rejected at **import** (≥ 1.2.4) |
+| HMAC | Prefer `Sm3::hmacVerify` (constant-time) over string `==` |
 | JS | Prefer `{ sig, wire }` (defaults DER×HEX); **LowS** + `LOW-S`; unknown policy throws; peer `sm-crypto` ^0.5 |
 | Examples | `_shared` / FastAdmin / Symfony support HEX\|BASE64\|BINARY bootstrap |
-| Version | `xhsm_version()` → `1.2.4` |
+| Version | `xhsm_version()` → `1.2.5` |
 
 ## Hardened prod: `xhsm.allow_hex_keys=0`
 

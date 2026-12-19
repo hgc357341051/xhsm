@@ -1,5 +1,6 @@
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
+use xhsm_core::codec;
 use xhsm_core::sm3;
 
 use crate::bytes::PhpBytes;
@@ -21,6 +22,27 @@ impl Sm3 {
     /// HMAC-SM3; `$key` and `$data` are binary → hex.
     pub fn hmac(key: PhpBytes, data: PhpBytes) -> Result<String, PhpException> {
         guard(|| sm3::hmac_hex(key.as_slice(), data.as_slice()).map_err(map_err))
+    }
+
+    /// Constant-time HMAC-SM3 verify. `$tag` may be raw 32 bytes or 64-char hex.
+    #[php(name = "hmacVerify")]
+    pub fn hmac_verify(key: PhpBytes, data: PhpBytes, tag: PhpBytes) -> Result<bool, PhpException> {
+        guard(|| {
+            let raw = match tag.as_slice() {
+                t if t.len() == 32 => t.to_vec(),
+                t if t.len() == 64 => {
+                    // Hex digest from Sm3::hmac — decode then compare.
+                    let s = std::str::from_utf8(t).map_err(|_| {
+                        map_err(xhsm_core::Error::invalid_param(
+                            "HMAC tag hex must be UTF-8",
+                        ))
+                    })?;
+                    codec::hex_decode(s).map_err(map_err)?
+                }
+                _ => return Ok(false),
+            };
+            sm3::hmac_verify(key.as_slice(), data.as_slice(), &raw).map_err(map_err)
+        })
     }
 
     /// Create an incremental SM3 hasher (`update` + `digest`).
