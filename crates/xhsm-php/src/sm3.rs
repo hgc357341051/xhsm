@@ -33,9 +33,9 @@ impl Sm3 {
                 t if t.len() == 64 => {
                     // Hex digest from Sm3::hmac — decode then compare.
                     let s = std::str::from_utf8(t).map_err(|_| {
-                        xhsm_core::Error::invalid_param("HMAC tag hex must be UTF-8")
+                        map_err(xhsm_core::Error::invalid_param("HMAC tag hex must be UTF-8"))
                     })?;
-                    codec::hex_decode(s)?
+                    codec::hex_decode(s).map_err(map_err)?
                 }
                 _ => return Ok(false),
             };
