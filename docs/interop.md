@@ -1,4 +1,6 @@
-# Interop notes (xhsm 1.3.3)
+# Interop notes (xhsm 1.4.0)
+
+Workspace **1.4.0**: Rust SM2 is opts-first (`Sm2SignOpts` / `Sm2EncryptOpts`); SM2-PKE / SM9 plaintext capped at **1 MiB**; PHP wire contracts unchanged from 1.3.x.
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
@@ -64,13 +66,14 @@ Peer: `sm-crypto` **^0.5.0** (0.3.x has DSA forgery + weak-RNG advisories).
 
 ## SM2-PKE
 
-| Item | xhsm 1.2 |
+| Item | xhsm 1.4 |
 | --- | --- |
 | C1 | **64 bytes** `X\|\|Y`, **no** `04` prefix |
 | Default order | `C1C3C2` (also `C1C2C3`, `ASN1`) |
 | Ciphertext `wire` | HEX (default) / BASE64 / BASE64URL / BINARY |
 | Public key | Uncompressed `04\|\|X\|\|Y` hex; **compressed rejected** |
 | Empty plaintext | Allowed |
+| Max plaintext / C2 | **1 MiB** (`MAX_PLAINTEXT`; oversize encrypt → `InvalidParam`; oversize decrypt → `Auth`) |
 | Integrity | C3 checked → `Exception::ERR_AUTH` on tamper |
 | Decrypt errors | Core + PHP blur wire+malformed+auth → `Auth` / `ERR_AUTH` |
 

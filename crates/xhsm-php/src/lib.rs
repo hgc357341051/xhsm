@@ -1,6 +1,6 @@
 #![cfg_attr(windows, feature(abi_vectorcall))]
 
-//! xhsm 1.3 PHP extension — key-centric Binary-first bindings over `xhsm-core`.
+//! xhsm 1.4 PHP extension — key-centric Binary-first bindings over `xhsm-core`.
 //!
 //! Public surface: opaque keys, Sig/Wire/Encoding, Profile (unknown-key reject),
 //! Sm3/Sm4 helpers, Sm4Ctr / Sm4Gcm streaming + `xhsm_version()`.

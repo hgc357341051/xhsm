@@ -6,6 +6,7 @@ use super::pke::MIN_CIPHER_LEN;
 use super::sign::signature_is_high_s;
 use super::*;
 use crate::asn1;
+use crate::error::ErrorKind;
 use crate::format::{SigEncoding, Sm2CipherMode, Sm2SigPolicy};
 use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
 
@@ -45,10 +46,10 @@ fn gmssl_style_c1_prefix_decrypt_roundtrip() {
         let peer = with_uncompressed_c1_prefix(&ct, mode).unwrap();
         assert_eq!(peer[0], 0x04);
         assert_eq!(peer.len(), ct.len() + 1);
-        let pt = decrypt_auto(&kp.private_key, &peer, mode).unwrap();
+        let pt = decrypt(&kp.private_key, &peer, mode).unwrap();
         assert_eq!(pt, msg, "mode {:?}", mode);
         // Canonical CT still decrypts.
-        assert_eq!(decrypt_auto(&kp.private_key, &ct, mode).unwrap(), msg);
+        assert_eq!(decrypt(&kp.private_key, &ct, mode).unwrap(), msg);
     }
 }
 
@@ -63,7 +64,7 @@ fn gmssl_style_prefix_tamper_still_auth() {
     .unwrap();
     // Flip a byte inside C3 region (after 04 + 64 C1).
     peer[1 + 64 + 1] ^= 0x01;
-    let err = decrypt_auto(&kp.private_key, &peer, Sm2CipherMode::C1C3C2).unwrap_err();
+    let err = decrypt(&kp.private_key, &peer, Sm2CipherMode::C1C3C2).unwrap_err();
     assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
 }
 
@@ -77,7 +78,7 @@ fn encrypt_decrypt_roundtrip_and_modes() {
         Sm2CipherMode::Asn1,
     ] {
         let ct = encrypt(&kp.public_key, msg, mode).unwrap();
-        let pt = decrypt_auto(&kp.private_key, &ct, mode).unwrap();
+        let pt = decrypt(&kp.private_key, &ct, mode).unwrap();
         assert_eq!(pt, msg, "mode {:?}", mode);
     }
 }
@@ -87,14 +88,14 @@ fn empty_plaintext_allowed() {
     let kp = generate_keypair().unwrap();
     let ct = encrypt(&kp.public_key, b"", Sm2CipherMode::C1C3C2).unwrap();
     assert_eq!(ct.len(), MIN_CIPHER_LEN);
-    let pt = decrypt_auto(&kp.private_key, &ct, Sm2CipherMode::C1C3C2).unwrap();
+    let pt = decrypt(&kp.private_key, &ct, Sm2CipherMode::C1C3C2).unwrap();
     assert!(pt.is_empty());
 }
 
 #[test]
 fn short_ciphertext_errors_not_panic() {
     let kp = generate_keypair().unwrap();
-    let err = decrypt_auto(&kp.private_key, &[0u8; 10], Sm2CipherMode::C1C3C2).unwrap_err();
+    let err = decrypt(&kp.private_key, &[0u8; 10], Sm2CipherMode::C1C3C2).unwrap_err();
     // Public decrypt blurs Decode → Auth (no format oracle for Rust/FFI).
     assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
 }
@@ -104,7 +105,7 @@ fn c3_tamper_fails_auth() {
     let kp = generate_keypair().unwrap();
     let mut ct = encrypt(&kp.public_key, b"secret", Sm2CipherMode::C1C3C2).unwrap();
     ct[70] ^= 0x01; // flip a C3 byte
-    let err = decrypt_auto(&kp.private_key, &ct, Sm2CipherMode::C1C3C2).unwrap_err();
+    let err = decrypt(&kp.private_key, &ct, Sm2CipherMode::C1C3C2).unwrap_err();
     assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
 }
 
@@ -114,7 +115,7 @@ fn c2_tamper_fails_auth() {
     let mut ct = encrypt(&kp.public_key, b"secret", Sm2CipherMode::C1C3C2).unwrap();
     let last = ct.len() - 1;
     ct[last] ^= 0x01;
-    let err = decrypt_auto(&kp.private_key, &ct, Sm2CipherMode::C1C3C2).unwrap_err();
+    let err = decrypt(&kp.private_key, &ct, Sm2CipherMode::C1C3C2).unwrap_err();
     assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
 }
 
@@ -144,7 +145,7 @@ fn gmssl_dual_try_does_not_accept_too_short_prefix() {
     // 04 + fewer than MIN_CIPHER_LEN bytes must not dual-try into a panic/success.
     let kp = generate_keypair().unwrap();
     let short = vec![0x04u8; MIN_CIPHER_LEN]; // len == MIN, dual-try requires len > MIN
-    let err = decrypt_auto(&kp.private_key, &short, Sm2CipherMode::C1C3C2).unwrap_err();
+    let err = decrypt(&kp.private_key, &short, Sm2CipherMode::C1C3C2).unwrap_err();
     assert_eq!(err.kind(), crate::error::ErrorKind::Auth);
 }
 
@@ -154,7 +155,7 @@ fn asn1_decrypt_does_not_reenter_gmssl_dual_try() {
     let kp = generate_keypair().unwrap();
     let msg = b"asn1-no-dual";
     let ct = encrypt(&kp.public_key, msg, Sm2CipherMode::Asn1).unwrap();
-    let pt = decrypt_auto(&kp.private_key, &ct, Sm2CipherMode::Asn1).unwrap();
+    let pt = decrypt(&kp.private_key, &ct, Sm2CipherMode::Asn1).unwrap();
     assert_eq!(pt, msg);
 }
 
@@ -163,20 +164,39 @@ fn asn1_decrypt_blurs_parse_and_tamper() {
     let kp = generate_keypair().unwrap();
     let mut ct = encrypt(&kp.public_key, b"asn1-blur", Sm2CipherMode::Asn1).unwrap();
     // Garbage DER → same Auth as integrity tamper (no format oracle).
-    let garbage = decrypt_auto(&kp.private_key, b"\x30\x00", Sm2CipherMode::Asn1).unwrap_err();
+    let garbage = decrypt(&kp.private_key, b"\x30\x00", Sm2CipherMode::Asn1).unwrap_err();
     assert_eq!(garbage.kind(), crate::error::ErrorKind::Auth);
     // Flip a late byte (cipher / hash region) — still Auth.
     *ct.last_mut().unwrap() ^= 0x01;
-    let tamper = decrypt_auto(&kp.private_key, &ct, Sm2CipherMode::Asn1).unwrap_err();
+    let tamper = decrypt(&kp.private_key, &ct, Sm2CipherMode::Asn1).unwrap_err();
     assert_eq!(tamper.kind(), crate::error::ErrorKind::Auth);
 }
 
 #[test]
 fn empty_user_id_rejected() {
     let kp = generate_keypair().unwrap();
-    let err = sign_with_id(&kp.private_key, b"m", "", SigEncoding::Der).unwrap_err();
+    let err = sign_with_opts(
+        &kp.private_key,
+        b"m",
+        Sm2SignOpts {
+            user_id: "",
+            encoding: SigEncoding::Der,
+            policy: Sm2SigPolicy::LowS,
+        },
+    )
+    .unwrap_err();
     assert_eq!(err.kind(), crate::error::ErrorKind::InvalidParam);
-    let err = verify_with_id(&kp.public_key, b"m", b"\x30\x00", "", SigEncoding::Der).unwrap_err();
+    let err = verify_with_opts(
+        &kp.public_key,
+        b"m",
+        b"\x30\x00",
+        Sm2SignOpts {
+            user_id: "",
+            encoding: SigEncoding::Der,
+            policy: Sm2SigPolicy::LowS,
+        },
+    )
+    .unwrap_err();
     assert_eq!(err.kind(), crate::error::ErrorKind::InvalidParam);
 }
 
@@ -202,9 +222,18 @@ fn rejects_private_key_out_of_range() {
 fn custom_user_id_roundtrip() {
     let kp = generate_keypair().unwrap();
     let msg = b"uid-test";
-    let sig = sign_with_id(&kp.private_key, msg, "Alice", SigEncoding::Der).unwrap();
-    assert!(verify_with_id(&kp.public_key, msg, &sig, "Alice", SigEncoding::Der).unwrap());
-    assert!(!verify_with_id(&kp.public_key, msg, &sig, "Bob", SigEncoding::Der).unwrap());
+    let alice = Sm2SignOpts {
+        user_id: "Alice",
+        encoding: SigEncoding::Der,
+        policy: Sm2SigPolicy::LowS,
+    };
+    let bob = Sm2SignOpts {
+        user_id: "Bob",
+        ..alice
+    };
+    let sig = sign_with_opts(&kp.private_key, msg, alice).unwrap();
+    assert!(verify_with_opts(&kp.public_key, msg, &sig, alice).unwrap());
+    assert!(!verify_with_opts(&kp.public_key, msg, &sig, bob).unwrap());
 }
 
 #[test]
@@ -251,20 +280,26 @@ fn low_s_verify_policy_rejects_high_s_component() {
         }
     }
     let high_raw = high_raw.expect("expected high-s signature within 256 sign_raw attempts");
-    assert!(verify_with_policy(
+    assert!(verify_with_opts(
         &kp.public_key,
         msg,
         &high_raw,
-        SigEncoding::Raw,
-        Sm2SigPolicy::Permissive,
+        Sm2SignOpts {
+            encoding: SigEncoding::Raw,
+            policy: Sm2SigPolicy::Permissive,
+            ..Sm2SignOpts::verify_defaults()
+        },
     )
     .unwrap());
-    assert!(!verify_with_policy(
+    assert!(!verify_with_opts(
         &kp.public_key,
         msg,
         &high_raw,
-        SigEncoding::Raw,
-        Sm2SigPolicy::LowS,
+        Sm2SignOpts {
+            encoding: SigEncoding::Raw,
+            policy: Sm2SigPolicy::LowS,
+            ..Sm2SignOpts::verify_defaults()
+        },
     )
     .unwrap());
 }
@@ -320,6 +355,32 @@ fn sign_verify_many_matches_oneshot() {
     bad[1] = (b"nope", items[1].1);
     let results = verify_many(&kp.public_key, &bad, SigEncoding::Der, Sm2SigPolicy::LowS).unwrap();
     assert_eq!(results, vec![true, false, true]);
+}
+
+#[test]
+fn pke_rejects_oversize_plaintext() {
+    let kp = generate_keypair().unwrap();
+    let big = vec![0u8; MAX_PLAINTEXT + 1];
+    let err = encrypt(&kp.public_key, &big, Sm2CipherMode::C1C3C2).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidParam);
+}
+
+#[test]
+fn pke_decrypt_rejects_oversize_ciphertext() {
+    let kp = generate_keypair().unwrap();
+    let mut ct = vec![0u8; MAX_CIPHERTEXT + 1];
+    ct[0] = 0x01; // not empty
+    let err = decrypt(&kp.private_key, &ct, Sm2CipherMode::C1C3C2).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::Auth); // blurred
+}
+
+#[test]
+fn decrypt_asn1_via_public_decrypt() {
+    let kp = generate_keypair().unwrap();
+    let msg = b"asn1-via-decrypt";
+    let ct = encrypt(&kp.public_key, msg, Sm2CipherMode::Asn1).unwrap();
+    let pt = decrypt(&kp.private_key, &ct, Sm2CipherMode::Asn1).unwrap();
+    assert_eq!(pt, msg);
 }
 
 #[test]

@@ -1,170 +1,154 @@
-//! SM2 sign / verify.
+//! SM2 sign / verify (opts-first).
 
 use libsm::sm2::ecc::EccCtx;
 use libsm::sm2::signature::{SigCtx, Signature};
 use num_bigint::BigUint;
 
 use super::keygen::{load_pk, load_sk};
+use super::opts::Sm2SignOpts;
 use crate::asn1;
 use crate::error::{Error, Result};
 use crate::format::{SigEncoding, Sm2SigPolicy};
 use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
 
-/// Default SM2 user id (GM/T interoperable default).
-pub const DEFAULT_USER_ID: &str = "1234567812345678";
-
-/// Default policy for new signatures: emit low-s to reduce malleability.
-pub const DEFAULT_SIGN_POLICY: Sm2SigPolicy = Sm2SigPolicy::LowS;
-/// Default verify policy: low-s (v1; use `Permissive` for legacy high-s peers).
-pub const DEFAULT_VERIFY_POLICY: Sm2SigPolicy = Sm2SigPolicy::LowS;
-
-/// Sign `data` with default user id. Returns DER or RAW bytes.
+/// Sign `data` with default opts (default user id, DER, LowS).
 pub fn sign(sk: &Sm2PrivateKey, data: &[u8], encoding: SigEncoding) -> Result<Vec<u8>> {
-    sign_with_policy(sk, data, encoding, DEFAULT_SIGN_POLICY)
+    sign_with_opts(
+        sk,
+        data,
+        Sm2SignOpts {
+            encoding,
+            ..Sm2SignOpts::sign_defaults()
+        },
+    )
 }
 
-pub fn sign_with_policy(
-    sk: &Sm2PrivateKey,
-    data: &[u8],
-    encoding: SigEncoding,
-    policy: Sm2SigPolicy,
-) -> Result<Vec<u8>> {
-    sign_with_id_and_policy(sk, data, DEFAULT_USER_ID, encoding, policy)
-}
-
-/// Sign with an explicit user id (must be non-empty UTF-8 / byte string).
-pub fn sign_with_id(
-    sk: &Sm2PrivateKey,
-    data: &[u8],
-    user_id: &str,
-    encoding: SigEncoding,
-) -> Result<Vec<u8>> {
-    sign_with_id_and_policy(sk, data, user_id, encoding, DEFAULT_SIGN_POLICY)
-}
-
-pub fn sign_with_id_and_policy(
-    sk: &Sm2PrivateKey,
-    data: &[u8],
-    user_id: &str,
-    encoding: SigEncoding,
-    policy: Sm2SigPolicy,
-) -> Result<Vec<u8>> {
-    require_nonempty_user_id(user_id)?;
+/// Sign with explicit [`Sm2SignOpts`] (preferred over combinatorial helpers).
+pub fn sign_with_opts(sk: &Sm2PrivateKey, data: &[u8], opts: Sm2SignOpts<'_>) -> Result<Vec<u8>> {
+    require_nonempty_user_id(opts.user_id)?;
     let ctx = SigCtx::new();
     let sk_n = load_sk(sk)?;
     let pk = ctx
         .pk_from_sk(&sk_n)
         .map_err(|_| Error::invalid_key("invalid SM2 private key"))?;
     let digest = ctx
-        .hash(user_id, &pk, data)
+        .hash(opts.user_id, &pk, data)
         .map_err(|_| Error::invalid_param("SM2 user id / hash failed"))?;
-    let sig = sign_raw_with_policy(&ctx, &digest, &sk_n, policy)?;
-    encode_signature(&sig, encoding)
+    let sig = sign_raw_with_policy(&ctx, &digest, &sk_n, opts.policy)?;
+    encode_signature(&sig, opts.encoding)
 }
 
-/// Verify signature. Returns `Ok(true/false)` for cryptographically decided
-/// results; `Err` only for unparseable input / bad keys.
+/// Verify signature with default opts (default user id, DER, LowS).
+///
+/// Returns `Ok(true/false)` for cryptographically decided results; `Err` only
+/// for unparseable input / bad keys.
 pub fn verify(
     pk: &Sm2PublicKey,
     data: &[u8],
     signature: &[u8],
     encoding: SigEncoding,
 ) -> Result<bool> {
-    verify_with_policy(pk, data, signature, encoding, DEFAULT_VERIFY_POLICY)
-}
-
-pub fn verify_with_policy(
-    pk: &Sm2PublicKey,
-    data: &[u8],
-    signature: &[u8],
-    encoding: SigEncoding,
-    policy: Sm2SigPolicy,
-) -> Result<bool> {
-    verify_with_id_and_policy(pk, data, signature, DEFAULT_USER_ID, encoding, policy)
-}
-
-pub fn verify_with_id(
-    pk: &Sm2PublicKey,
-    data: &[u8],
-    signature: &[u8],
-    user_id: &str,
-    encoding: SigEncoding,
-) -> Result<bool> {
-    verify_with_id_and_policy(
+    verify_with_opts(
         pk,
         data,
         signature,
-        user_id,
-        encoding,
-        DEFAULT_VERIFY_POLICY,
+        Sm2SignOpts {
+            encoding,
+            ..Sm2SignOpts::verify_defaults()
+        },
     )
 }
 
-pub fn verify_with_id_and_policy(
+/// Verify with explicit [`Sm2SignOpts`].
+pub fn verify_with_opts(
     pk: &Sm2PublicKey,
     data: &[u8],
     signature: &[u8],
-    user_id: &str,
-    encoding: SigEncoding,
-    policy: Sm2SigPolicy,
+    opts: Sm2SignOpts<'_>,
 ) -> Result<bool> {
-    require_nonempty_user_id(user_id)?;
+    require_nonempty_user_id(opts.user_id)?;
     let ctx = SigCtx::new();
     let point = load_pk(pk)?;
-    verify_one(&ctx, &point, data, signature, user_id, encoding, policy)
+    verify_one(
+        &ctx,
+        &point,
+        data,
+        signature,
+        opts.user_id,
+        opts.encoding,
+        opts.policy,
+    )
 }
 
-/// Verify many `(data, signature)` pairs with one public key.
+/// Verify many `(data, signature)` pairs with default opts.
 ///
 /// Reuses `SigCtx` and the loaded public point (fewer allocs than N×[`verify`]).
-/// Each item returns `Ok(true/false)` semantics independently; the first
-/// unparseable signature / bad key aborts the whole batch with `Err`.
 pub fn verify_many(
     pk: &Sm2PublicKey,
     items: &[(&[u8], &[u8])],
     encoding: SigEncoding,
     policy: Sm2SigPolicy,
 ) -> Result<Vec<bool>> {
-    verify_many_with_id(pk, items, DEFAULT_USER_ID, encoding, policy)
+    verify_many_with_opts(
+        pk,
+        items,
+        Sm2SignOpts {
+            encoding,
+            policy,
+            ..Sm2SignOpts::verify_defaults()
+        },
+    )
 }
 
-pub fn verify_many_with_id(
+/// Batch verify with shared `SigCtx` / public point.
+pub fn verify_many_with_opts(
     pk: &Sm2PublicKey,
     items: &[(&[u8], &[u8])],
-    user_id: &str,
-    encoding: SigEncoding,
-    policy: Sm2SigPolicy,
+    opts: Sm2SignOpts<'_>,
 ) -> Result<Vec<bool>> {
-    require_nonempty_user_id(user_id)?;
+    require_nonempty_user_id(opts.user_id)?;
     let ctx = SigCtx::new();
     let point = load_pk(pk)?;
     let mut out = Vec::with_capacity(items.len());
     for (data, signature) in items {
         out.push(verify_one(
-            &ctx, &point, data, signature, user_id, encoding, policy,
+            &ctx,
+            &point,
+            data,
+            signature,
+            opts.user_id,
+            opts.encoding,
+            opts.policy,
         )?);
     }
     Ok(out)
 }
 
-/// Sign many messages with one private key (shared `SigCtx` + sk/pk load).
+/// Sign many messages with default opts (default user id + given encoding/policy).
 pub fn sign_many(
     sk: &Sm2PrivateKey,
     messages: &[&[u8]],
     encoding: SigEncoding,
     policy: Sm2SigPolicy,
 ) -> Result<Vec<Vec<u8>>> {
-    sign_many_with_id(sk, messages, DEFAULT_USER_ID, encoding, policy)
+    sign_many_with_opts(
+        sk,
+        messages,
+        Sm2SignOpts {
+            encoding,
+            policy,
+            ..Sm2SignOpts::sign_defaults()
+        },
+    )
 }
 
-pub fn sign_many_with_id(
+/// Batch sign with shared `SigCtx` + sk/pk load.
+pub fn sign_many_with_opts(
     sk: &Sm2PrivateKey,
     messages: &[&[u8]],
-    user_id: &str,
-    encoding: SigEncoding,
-    policy: Sm2SigPolicy,
+    opts: Sm2SignOpts<'_>,
 ) -> Result<Vec<Vec<u8>>> {
-    require_nonempty_user_id(user_id)?;
+    require_nonempty_user_id(opts.user_id)?;
     let ctx = SigCtx::new();
     let sk_n = load_sk(sk)?;
     let pk = ctx
@@ -173,10 +157,10 @@ pub fn sign_many_with_id(
     let mut out = Vec::with_capacity(messages.len());
     for data in messages {
         let digest = ctx
-            .hash(user_id, &pk, data)
+            .hash(opts.user_id, &pk, data)
             .map_err(|_| Error::invalid_param("SM2 user id / hash failed"))?;
-        let sig = sign_raw_with_policy(&ctx, &digest, &sk_n, policy)?;
-        out.push(encode_signature(&sig, encoding)?);
+        let sig = sign_raw_with_policy(&ctx, &digest, &sk_n, opts.policy)?;
+        out.push(encode_signature(&sig, opts.encoding)?);
     }
     Ok(out)
 }

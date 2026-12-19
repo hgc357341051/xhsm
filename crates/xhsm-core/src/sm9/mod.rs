@@ -15,7 +15,8 @@ pub use keys::{
 };
 pub use ops::{
     decrypt, encrypt, extract_enc_user_key, extract_sign_user_key, generate_enc_master_keypair,
-    generate_sign_master_keypair, sign, verify, EncMasterKeyPair, SignMasterKeyPair, SIGNATURE_LEN,
+    generate_sign_master_keypair, sign, verify, EncMasterKeyPair, SignMasterKeyPair,
+    MAX_CIPHERTEXT, MAX_PLAINTEXT, SIGNATURE_LEN,
 };
 
 use crate::error::{Error, Result};

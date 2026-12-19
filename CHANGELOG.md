@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.4.0 — Pros/cons reshape (opts-first SM2, PKE caps, Engine bridge)
+
+Thin/hard/composable pass after 1.3.3. Binary-first; no Scenario; no fake anti-RE. **Breaking for Rust** combinatorial free-fn callers; PHP options surface unchanged.
+
+### Changed (breaking Rust)
+
+- **SM2 free API opts-first:** `sign_with_opts` / `verify_with_opts` / `sign_many_with_opts` / `verify_many_with_opts`; short `sign`/`verify`/`sign_many`/`verify_many` keep defaults. Removed `sign_with_policy` / `sign_with_id` / `sign_with_id_and_policy` (and verify/many twins)
+- **`Sm2SignOpts` / `Sm2EncryptOpts`** moved to `sm2` (engine re-exports); single option bag for free fns + Engine
+- **`sm2::decrypt` routes Asn1** (was `decrypt_auto` only); `decrypt_auto` deprecated alias
+- **PHP `sm2_bridge`** → `DefaultSm2Engine` (no parallel free-fn assembly)
+
+### Added / hardened
+
+- **SM2-PKE / SM9 size caps:** `MAX_PLAINTEXT` = 1 MiB; oversize encrypt → `InvalidParam`; oversize decrypt → blurred `Auth`
+- **`encrypt_with_opts`** on free path (optional C1 `0x04` prefix)
+- **Cross-backend CI:** C1C2C3, Asn1, GmSSL `04` prefix both directions (`engine-rustcrypto`)
+
+### Docs
+
+- design-v1.1 / interop / migration note 1.4.0; JS package **1.4.0**
+
 ## 1.3.3 — Expand / optimize (GCM stream, batch SM2, ergonomics)
 
 举一反三 on the thin/hard/composable surface after 1.3.2 dig hardening. No Scenario; Binary-first; no fake anti-RE.

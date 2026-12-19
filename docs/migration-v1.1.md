@@ -1,6 +1,7 @@
-# Migrating 1.0 / 1.1 → 1.2.x / 1.3.x
+# Migrating 1.0 / 1.1 → 1.2.x / 1.3.x / 1.4.0
 
 Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and mixed-format reject.
+**1.4.0** breaks Rust combinatorial SM2 free fns (`sign_with_id_and_policy`, …); PHP options arrays unchanged.
 
 | Topic | Change |
 |-------|--------|
@@ -17,9 +18,19 @@ Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and m
 | JS | Prefer `{ sig, wire }` (defaults DER×HEX); **LowS** + `LOW-S`; unknown policy throws; peer `sm-crypto` ^0.5 |
 | Examples | `_shared` / FastAdmin / Symfony support HEX\|BASE64\|BINARY bootstrap |
 | Backends (1.3) | Cargo `engine-libsm` **default on**; `engine-rustcrypto` **default off** (Rust `Sm2Engine` only). PHP Binary/Wire unchanged |
-| Version | `xhsm_version()` → `1.3.3` |
+| Version | `xhsm_version()` → `1.4.0` |
 | SM9 (1.3.1+) | Still **off** unless `--features sm9`. Opaque in-memory handles (libsmx); no 0.1 tempfile PEM. Profile `sm9_sign` / `sm9_enc` only when feature on. Decrypt ErrorKind blurred (≥1.3.2). |
 | 1.3.3 expand | `Sm4Gcm` encrypt stream; `signMany` / `verifyMany`; Profile `alg()`/`get()`; `_shared` SM4/PKE; JS `verifyMany` + Sig×Wire matrix vector |
+| 1.4.0 reshape | Rust: prefer `sm2::sign_with_opts` / `verify_with_opts` (and `*_many_with_opts`); `decrypt` routes Asn1; PKE/SM9 `MAX_PLAINTEXT` = 1 MiB. PHP: same options API; bridge uses `DefaultSm2Engine` |
+
+### Rust 1.3 → 1.4
+
+| 1.3 | 1.4 |
+|-----|-----|
+| `sign_with_id_and_policy(sk, data, uid, enc, pol)` | `sign_with_opts(sk, data, Sm2SignOpts { user_id: uid, encoding: enc, policy: pol })` |
+| `verify_with_policy` / `sign_with_policy` / `*_many_with_id` | `*_with_opts` / `*_many_with_opts` |
+| `decrypt_auto` for Asn1 | `decrypt` (Asn1 routed); `decrypt_auto` deprecated alias |
+| unbounded PKE body | reject `> 1 MiB` plaintext / oversize CT |
 
 ## Hardened prod: `xhsm.allow_hex_keys=0`
 

@@ -1,7 +1,8 @@
-//! SM2 operations shared by opaque key handles.
+//! SM2 operations shared by opaque key handles — thin over [`DefaultSm2Engine`].
 
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::types::ZendHashTable;
+use xhsm_core::engine::{DefaultSm2Engine, Sm2EncryptOpts, Sm2Engine, Sm2SignOpts};
 use xhsm_core::error::{Error, ErrorKind};
 use xhsm_core::format::{SigWire, Sm2CipherMode, WireEncoding};
 use xhsm_core::keys::{Sm2PrivateKey, Sm2PublicKey};
@@ -26,6 +27,8 @@ fn map_decrypt_err(err: Error) -> PhpException {
     }
 }
 
+const ENGINE: DefaultSm2Engine = DefaultSm2Engine;
+
 pub fn encrypt_with_pk(
     pk: &Sm2PublicKey,
     data: PhpBytes,
@@ -33,10 +36,16 @@ pub fn encrypt_with_pk(
 ) -> Result<PhpBytes, PhpException> {
     guard(|| {
         let parsed = parse_cipher_opts(options)?;
-        let mut ct = sm2::encrypt(pk, data.as_slice(), parsed.mode).map_err(map_err)?;
-        if parsed.c1_prefix {
-            ct = sm2::with_uncompressed_c1_prefix(&ct, parsed.mode).map_err(map_err)?;
-        }
+        let ct = ENGINE
+            .encrypt_with_opts(
+                pk,
+                data.as_slice(),
+                Sm2EncryptOpts {
+                    mode: parsed.mode,
+                    uncompressed_c1_prefix: parsed.c1_prefix,
+                },
+            )
+            .map_err(map_err)?;
         Ok(encode_wire(&ct, parsed.wire))
     })
 }
@@ -49,7 +58,9 @@ pub fn decrypt_with_sk(
     guard(|| {
         let parsed = parse_cipher_opts(options)?;
         let ct = decode_wire(data.as_slice(), parsed.wire).map_err(map_decrypt_err)?;
-        let pt = sm2::decrypt_auto(sk, &ct, parsed.mode).map_err(map_decrypt_err)?;
+        let pt = ENGINE
+            .decrypt_with_opts(sk, &ct, parsed.mode)
+            .map_err(map_decrypt_err)?;
         Ok(PhpBytes(pt))
     })
 }
@@ -61,14 +72,10 @@ pub fn sign_with_sk(
 ) -> Result<PhpBytes, PhpException> {
     guard(|| {
         let parsed = parse_sign_opts(options)?;
-        let encoding = parsed.sig_wire.sig;
-        let sig = if let Some(uid) = parsed.user_id {
-            sm2::sign_with_id_and_policy(sk, data.as_slice(), &uid, encoding, parsed.sig_policy)
-                .map_err(map_err)?
-        } else {
-            sm2::sign_with_policy(sk, data.as_slice(), encoding, parsed.sig_policy)
-                .map_err(map_err)?
-        };
+        let opts = sign_opts_from(&parsed);
+        let sig = ENGINE
+            .sign_with_opts(sk, data.as_slice(), opts)
+            .map_err(map_err)?;
         Ok(encode_wire(&sig, parsed.sig_wire.wire))
     })
 }
@@ -82,21 +89,10 @@ pub fn verify_with_pk(
     guard(|| {
         let parsed = parse_verify_opts(options)?;
         let sig = decode_wire(signature.as_slice(), parsed.sig_wire.wire).map_err(map_err)?;
-        let encoding = parsed.sig_wire.sig;
-        if let Some(uid) = parsed.user_id {
-            sm2::verify_with_id_and_policy(
-                pk,
-                data.as_slice(),
-                &sig,
-                &uid,
-                encoding,
-                parsed.sig_policy,
-            )
+        let opts = verify_opts_from(&parsed);
+        ENGINE
+            .verify_with_opts(pk, data.as_slice(), &sig, opts)
             .map_err(map_err)
-        } else {
-            sm2::verify_with_policy(pk, data.as_slice(), &sig, encoding, parsed.sig_policy)
-                .map_err(map_err)
-        }
     })
 }
 
@@ -108,12 +104,10 @@ pub fn sign_many_with_sk(
 ) -> Result<Vec<PhpBytes>, PhpException> {
     guard(|| {
         let parsed = parse_sign_opts(options)?;
-        let encoding = parsed.sig_wire.sig;
         let wire = parsed.sig_wire.wire;
         let msgs: Vec<&[u8]> = messages.iter().map(|m| m.as_slice()).collect();
-        let user_id = parsed.user_id.as_deref().unwrap_or(sm2::DEFAULT_USER_ID);
-        let raw = sm2::sign_many_with_id(sk, &msgs, user_id, encoding, parsed.sig_policy)
-            .map_err(map_err)?;
+        let opts = sign_opts_from(&parsed);
+        let raw = ENGINE.sign_many(sk, &msgs, opts).map_err(map_err)?;
         Ok(raw.into_iter().map(|sig| encode_wire(&sig, wire)).collect())
     })
 }
@@ -132,9 +126,7 @@ pub fn verify_many_with_pk(
             )));
         }
         let parsed = parse_verify_opts(options)?;
-        let encoding = parsed.sig_wire.sig;
         let wire = parsed.sig_wire.wire;
-        let user_id = parsed.user_id.as_deref().unwrap_or(sm2::DEFAULT_USER_ID);
         let mut decoded: Vec<Vec<u8>> = Vec::with_capacity(signatures.len());
         for sig in &signatures {
             decoded.push(decode_wire(sig.as_slice(), wire).map_err(map_err)?);
@@ -144,8 +136,25 @@ pub fn verify_many_with_pk(
             .zip(decoded.iter())
             .map(|(m, s)| (m.as_slice(), s.as_slice()))
             .collect();
-        sm2::verify_many_with_id(pk, &items, user_id, encoding, parsed.sig_policy).map_err(map_err)
+        let opts = verify_opts_from(&parsed);
+        ENGINE.verify_many(pk, &items, opts).map_err(map_err)
     })
+}
+
+fn sign_opts_from(parsed: &Sm2SignOptions) -> Sm2SignOpts<'_> {
+    Sm2SignOpts {
+        user_id: parsed.user_id.as_deref().unwrap_or(sm2::DEFAULT_USER_ID),
+        encoding: parsed.sig_wire.sig,
+        policy: parsed.sig_policy,
+    }
+}
+
+fn verify_opts_from(parsed: &Sm2VerifyOptions) -> Sm2SignOpts<'_> {
+    Sm2SignOpts {
+        user_id: parsed.user_id.as_deref().unwrap_or(sm2::DEFAULT_USER_ID),
+        encoding: parsed.sig_wire.sig,
+        policy: parsed.sig_policy,
+    }
 }
 
 fn parse_sign_opts(options: Option<&ZendHashTable>) -> Result<Sm2SignOptions, PhpException> {

@@ -43,7 +43,6 @@ fn rustcrypto_sig_verifies_on_libsm() {
 
 #[test]
 fn rustcrypto_pke_decrypt_on_libsm_wire() {
-    // Encrypt with RC (xhsm 64B C1 wire), decrypt with libsm default engine.
     let lib = DefaultSm2Engine;
     let rc = RustCryptoSm2Engine;
     let kp = lib.generate_keypair().unwrap();
@@ -78,4 +77,81 @@ fn libsm_pke_decrypt_on_rustcrypto() {
         .decrypt_with_opts(&kp.private_key, &ct, Sm2CipherMode::C1C3C2)
         .unwrap();
     assert_eq!(out, pt);
+}
+
+#[test]
+fn cross_pke_c1c2c3_both_directions() {
+    let lib = DefaultSm2Engine;
+    let rc = RustCryptoSm2Engine;
+    let opts = Sm2EncryptOpts {
+        mode: Sm2CipherMode::C1C2C3,
+        uncompressed_c1_prefix: false,
+    };
+    let pt = b"cross-c1c2c3";
+    let kp_lib = lib.generate_keypair().unwrap();
+    let ct = rc.encrypt_with_opts(&kp_lib.public_key, pt, opts).unwrap();
+    assert_eq!(
+        lib.decrypt_with_opts(&kp_lib.private_key, &ct, opts.mode)
+            .unwrap(),
+        pt
+    );
+    let kp_rc = rc.generate_keypair().unwrap();
+    let ct = lib.encrypt_with_opts(&kp_rc.public_key, pt, opts).unwrap();
+    assert_eq!(
+        rc.decrypt_with_opts(&kp_rc.private_key, &ct, opts.mode)
+            .unwrap(),
+        pt
+    );
+}
+
+#[test]
+fn cross_pke_asn1_both_directions() {
+    let lib = DefaultSm2Engine;
+    let rc = RustCryptoSm2Engine;
+    let opts = Sm2EncryptOpts {
+        mode: Sm2CipherMode::Asn1,
+        uncompressed_c1_prefix: false,
+    };
+    let pt = b"cross-asn1";
+    let kp_lib = lib.generate_keypair().unwrap();
+    let ct = rc.encrypt_with_opts(&kp_lib.public_key, pt, opts).unwrap();
+    assert_eq!(
+        lib.decrypt_with_opts(&kp_lib.private_key, &ct, opts.mode)
+            .unwrap(),
+        pt
+    );
+    let kp_rc = rc.generate_keypair().unwrap();
+    let ct = lib.encrypt_with_opts(&kp_rc.public_key, pt, opts).unwrap();
+    assert_eq!(
+        rc.decrypt_with_opts(&kp_rc.private_key, &ct, opts.mode)
+            .unwrap(),
+        pt
+    );
+}
+
+#[test]
+fn cross_pke_gmssl_c1_prefix_both_directions() {
+    let lib = DefaultSm2Engine;
+    let rc = RustCryptoSm2Engine;
+    let opts = Sm2EncryptOpts {
+        mode: Sm2CipherMode::C1C3C2,
+        uncompressed_c1_prefix: true,
+    };
+    let pt = b"cross-gmssl-04";
+    let kp_lib = lib.generate_keypair().unwrap();
+    let ct = rc.encrypt_with_opts(&kp_lib.public_key, pt, opts).unwrap();
+    assert_eq!(ct.first(), Some(&0x04));
+    assert_eq!(
+        lib.decrypt_with_opts(&kp_lib.private_key, &ct, opts.mode)
+            .unwrap(),
+        pt
+    );
+    let kp_rc = rc.generate_keypair().unwrap();
+    let ct = lib.encrypt_with_opts(&kp_rc.public_key, pt, opts).unwrap();
+    assert_eq!(ct.first(), Some(&0x04));
+    assert_eq!(
+        rc.decrypt_with_opts(&kp_rc.private_key, &ct, opts.mode)
+            .unwrap(),
+        pt
+    );
 }
