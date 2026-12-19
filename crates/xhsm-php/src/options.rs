@@ -148,11 +148,7 @@ fn parse_sig_wire(ht: &ZendHashTable) -> Result<SigWire> {
     Ok(SigWire::from_parts(sig, wire))
 }
 
-/// SM9 options currently only accept `wire` (plus reject unknowns).
-const SM9_WIRE_KEYS: &[&str] = &["wire"];
-
 pub fn parse_wire_opt(ht: &ZendHashTable) -> Result<WireEncoding> {
-    // Callers that only need wire (SM9) should reject unknowns via reject_unknown_keys first.
     // Combined SM2/SM4 parsers call reject themselves; this helper just reads `wire`.
     match require_string(ht, "wire")? {
         Some(s) => WireEncoding::parse(&s),
@@ -160,7 +156,12 @@ pub fn parse_wire_opt(ht: &ZendHashTable) -> Result<WireEncoding> {
     }
 }
 
+/// SM9 options currently only accept `wire` (plus reject unknowns).
+#[cfg(feature = "sm9")]
+const SM9_WIRE_KEYS: &[&str] = &["wire"];
+
 /// Parse SM9-style options: only `wire` is accepted.
+#[cfg(feature = "sm9")]
 pub fn parse_sm9_wire_options(ht: &ZendHashTable) -> Result<WireEncoding> {
     reject_unknown_keys(ht, SM9_WIRE_KEYS)?;
     parse_wire_opt(ht)
