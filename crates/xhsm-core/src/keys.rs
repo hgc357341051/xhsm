@@ -1,4 +1,7 @@
 //! Zeroizing key newtypes. Keys are binary; hex helpers live at the boundary.
+//!
+//! Manual [`Zeroize`] / [`ZeroizeOnDrop`] (no `zeroize` derive — keeps MSRV for
+//! toolchains without edition2024).
 
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
@@ -6,8 +9,27 @@ use crate::codec;
 use crate::error::{Error, Result};
 
 /// SM2 private key (32 bytes).
-#[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub struct Sm2PrivateKey(Zeroizing<[u8; 32]>);
+
+impl Zeroize for Sm2PrivateKey {
+    fn zeroize(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for Sm2PrivateKey {}
+
+impl Drop for Sm2PrivateKey {
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
+impl Clone for Sm2PrivateKey {
+    fn clone(&self) -> Self {
+        Self(Zeroizing::new(*self.0))
+    }
+}
 
 impl Sm2PrivateKey {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
@@ -37,8 +59,27 @@ impl Sm2PrivateKey {
 }
 
 /// SM2 public key: uncompressed `04 || X || Y` (65 bytes).
-#[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub struct Sm2PublicKey(Zeroizing<Vec<u8>>);
+
+impl Zeroize for Sm2PublicKey {
+    fn zeroize(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for Sm2PublicKey {}
+
+impl Drop for Sm2PublicKey {
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
+impl Clone for Sm2PublicKey {
+    fn clone(&self) -> Self {
+        Self(Zeroizing::new(self.0.to_vec()))
+    }
+}
 
 impl Sm2PublicKey {
     pub fn from_uncompressed(bytes: &[u8]) -> Result<Self> {
@@ -85,8 +126,27 @@ impl Sm2PublicKey {
 }
 
 /// SM4 128-bit key.
-#[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub struct Sm4Key(Zeroizing<[u8; 16]>);
+
+impl Zeroize for Sm4Key {
+    fn zeroize(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for Sm4Key {}
+
+impl Drop for Sm4Key {
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
+impl Clone for Sm4Key {
+    fn clone(&self) -> Self {
+        Self(Zeroizing::new(*self.0))
+    }
+}
 
 impl Sm4Key {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {

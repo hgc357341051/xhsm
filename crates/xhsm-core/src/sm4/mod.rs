@@ -4,6 +4,7 @@ mod gcm;
 
 use cipher::generic_array::GenericArray;
 use sm4::Sm4 as Sm4Cipher;
+use zeroize::Zeroize;
 
 use crate::codec;
 use crate::error::{Error, Result};
@@ -86,19 +87,9 @@ pub fn encrypt(
             cipher.apply_keystream(&mut buf);
             Ok(buf)
         }
-        Sm4Mode::Gcm => {
-            #[cfg(feature = "sm4-gcm")]
-            {
-                gcm::encrypt(key.as_bytes(), iv, plaintext, aad)
-            }
-            #[cfg(not(feature = "sm4-gcm"))]
-            {
-                let _ = aad;
-                // Default build still offers GCM but documents audit status;
-                // implementation lives in gcm.rs either way for Phase 1 vectors.
-                gcm::encrypt(key.as_bytes(), iv, plaintext, aad)
-            }
-        }
+        // GCM is always available (hand-rolled CTR+GHASH). Feature `sm4-gcm` is
+        // retained as a no-op alias for older docs — do not treat it as a gate.
+        Sm4Mode::Gcm => gcm::encrypt(key.as_bytes(), iv, plaintext, aad),
     }
 }
 
@@ -161,6 +152,11 @@ fn require_iv(iv: &[u8], expected: usize) -> Result<()> {
         return Err(Error::invalid_param("invalid IV / nonce length"));
     }
     Ok(())
+}
+
+/// Best-effort wipe of a caller-owned IV/nonce buffer after use.
+pub fn zeroize_iv(iv: &mut [u8]) {
+    iv.zeroize();
 }
 
 #[cfg(test)]

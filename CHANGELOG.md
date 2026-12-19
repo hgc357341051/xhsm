@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1 — hardening
+
+### Added
+
+- PHP class constants: `Sm4::MODE_*`, `Sm2::CIPHER_*` (stubs updated with `@throws`)
+- FFI `catch_unwind` guard on all PHP crypto entry points → `ERR_INTERNAL` (no worker abort)
+- `sm4::zeroize_iv` + HMAC key `Zeroizing` working copy
+
+### Fixed
+
+- SM2 verify: cryptographic reject returns `false` (not `ERR_DECODE`); only unparseable input / bad keys throw
+- Removed misleading `sm4-gcm` cfg fork (GCM always available; feature kept as alias)
+- Pin `zeroize = 1.8.1` for toolchains without edition2024
+- PHP constant names: `Format::DER_BASE64` / `RAW_BASE64` and `Sm2::CIPHER_*` use `#[php(name=…)]` so digits are not mangled to `DER_BASE_64` / `CIPHER_C_1_C_3_C_2`
+
 ## 0.2.0 — breaking
 
 ### Added

@@ -19,7 +19,7 @@ cargo build -p xhsm --release
 
 ```bash
 php -d extension=./target/release/libxhsm.so -r 'echo xhsm_version();'
-# 0.2.0
+# 0.2.1
 ```
 
 Workspace crates:
@@ -29,7 +29,7 @@ Workspace crates:
 | `xhsm-core` | Pure Rust primitives (`cargo test -p xhsm-core`) |
 | `xhsm` (`crates/xhsm-php`) | Thin PHP cdylib |
 
-Cargo features (default **off**): `sm9`, `sm4-gcm` (alias), `ecb`.
+Cargo features (default **off**): `sm9`, `ecb`. `sm4-gcm` is a no-op alias (GCM is always built).
 
 ## Quick start (Binary-first)
 
@@ -47,14 +47,14 @@ $pt = Xhsm\Sm2::decrypt($sk, $ct);          // → binary out
 
 echo Xhsm\Sm3::hash('abc');
 
-$iv = Xhsm\Sm4::generateIv('CBC');
-$ct = Xhsm\Sm4::encrypt($keyHex, $iv, 'payload', 'CBC');
-$pt = Xhsm\Sm4::decrypt($keyHex, $iv, $ct, 'CBC');
+$iv = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_CBC);
+$ct = Xhsm\Sm4::encrypt($keyHex, $iv, 'payload', Xhsm\Sm4::MODE_CBC);
+$pt = Xhsm\Sm4::decrypt($keyHex, $iv, $ct, Xhsm\Sm4::MODE_CBC);
 ```
 
-IDE stubs: [`stubs/xhsm.php`](stubs/xhsm.php).
+IDE stubs: [`stubs/xhsm.php`](stubs/xhsm.php) (`Sm4::MODE_*`, `Sm2::CIPHER_*`, `@throws`).
 
-## Public API (0.2)
+## Public API (0.2.x)
 
 `Xhsm\Sm2`, `Xhsm\Sm3`, `Xhsm\Sm4`, `Xhsm\Format`, `Xhsm\Codec`, `Xhsm\Exception`, `xhsm_version()`.
 
