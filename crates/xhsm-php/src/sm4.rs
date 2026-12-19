@@ -82,7 +82,8 @@ impl Sm4 {
         guard(|| {
             let wire = parsed.wire;
             // Blur IV hex / length with wire+crypto so callers cannot oracle format.
-            let mut iv_bytes = decode_iv_hex(&iv).map_err(map_sm4_decrypt_err)?;
+            // Decode via core Error (not PhpException) so map_sm4_decrypt_err applies.
+            let mut iv_bytes = decode_iv_hex_core(&iv).map_err(map_sm4_decrypt_err)?;
             let ct = decode_wire(data.as_slice(), wire).map_err(map_sm4_decrypt_err)?;
             let Sm4CryptoOptions {
                 mode,
@@ -159,10 +160,14 @@ impl Sm4Ctr {
 }
 
 fn decode_iv_hex(iv: &str) -> Result<Vec<u8>, PhpException> {
+    decode_iv_hex_core(iv).map_err(map_err)
+}
+
+fn decode_iv_hex_core(iv: &str) -> Result<Vec<u8>, xhsm_core::Error> {
     if iv.is_empty() {
         Ok(Vec::new())
     } else {
-        xhsm_core::codec::hex_decode(iv).map_err(map_err)
+        xhsm_core::codec::hex_decode(iv)
     }
 }
 
