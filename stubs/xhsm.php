@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.4.0 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.5.0 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:

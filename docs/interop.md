@@ -1,6 +1,6 @@
-# Interop notes (xhsm 1.4.0)
+# Interop notes (xhsm 1.5.0)
 
-Workspace **1.4.0**: Rust SM2 is opts-first (`Sm2SignOpts` / `Sm2EncryptOpts`); SM2-PKE / SM9 plaintext capped at **1 MiB**; PHP wire contracts unchanged from 1.3.x.
+Workspace **1.5.0**: shared `sm2::wire` (libsm + RustCrypto); SM4 one-shot capped at **16 MiB**; PHP SM3/SM4/SM9 via `Default*Engine`. PHP wire contracts unchanged from 1.4.x.
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
@@ -79,7 +79,7 @@ Peer: `sm-crypto` **^0.5.0** (0.3.x has DSA forgery + weak-RNG advisories).
 
 **Peer pitfall:** GmSSL / Tongsuo often use **65-byte** C1 (`04\|\|X\|\|Y`).  
 **xhsm ≥ 1.2.3 decrypt:** dual-tries canonical 64B C1, then strips a leading `04` on Auth/Decode fail.  
-**Encrypt to those peers:** PHP `['c1Prefix' => true]` or Rust `with_uncompressed_c1_prefix`.  
+**Encrypt to those peers:** PHP `['c1Prefix' => true]` or Rust `Sm2EncryptOpts { uncompressed_c1_prefix: true, .. }`.  
 **sm-crypto ≥ 0.5:** ciphertext C1 is **64B X‖Y without `04`** (same layout as xhsm); format locked by `tests/vectors/sm2_pke_format.json` + live Node check.  
 **GmSSL CLI capture** of third-party CT+SK still optional; synthetic prefix lock is in `sm2_pke_gmssl_c1.json` + core unit tests.
 

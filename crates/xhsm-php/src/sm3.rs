@@ -1,11 +1,13 @@
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
 use xhsm_core::codec;
-use xhsm_core::sm3;
+use xhsm_core::engine::{DefaultSm3Engine, Sm3Engine};
 
 use crate::bytes::PhpBytes;
 use crate::exception::{guard, map_err};
 use crate::sm3_hasher::Sm3Hasher;
+
+const ENGINE: DefaultSm3Engine = DefaultSm3Engine;
 
 #[php_class]
 #[php(name = "Xhsm\\Sm3")]
@@ -16,12 +18,17 @@ pub struct Sm3;
 impl Sm3 {
     /// Hash binary `$data` → lowercase hex digest.
     pub fn hash(data: PhpBytes) -> Result<String, PhpException> {
-        guard(|| Ok(sm3::hash_hex(data.as_slice())))
+        guard(|| Ok(codec::hex_encode(&ENGINE.hash(data.as_slice()))))
     }
 
     /// HMAC-SM3; `$key` and `$data` are binary → hex.
     pub fn hmac(key: PhpBytes, data: PhpBytes) -> Result<String, PhpException> {
-        guard(|| sm3::hmac_hex(key.as_slice(), data.as_slice()).map_err(map_err))
+        guard(|| {
+            let tag = ENGINE
+                .hmac(key.as_slice(), data.as_slice())
+                .map_err(map_err)?;
+            Ok(codec::hex_encode(&tag))
+        })
     }
 
     /// Constant-time HMAC-SM3 verify. `$tag` may be raw 32 bytes or 64-char hex.
@@ -41,7 +48,9 @@ impl Sm3 {
                 }
                 _ => return Ok(false),
             };
-            sm3::hmac_verify(key.as_slice(), data.as_slice(), &raw).map_err(map_err)
+            ENGINE
+                .hmac_verify(key.as_slice(), data.as_slice(), &raw)
+                .map_err(map_err)
         })
     }
 

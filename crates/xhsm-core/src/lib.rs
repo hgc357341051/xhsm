@@ -1,10 +1,11 @@
-//! Pure Rust SM2 / SM3 / SM4 primitives for xhsm 1.4.
+//! Pure Rust SM2 / SM3 / SM4 primitives for xhsm 1.5.
 //!
 //! No PHP / `ext-php-rs` dependency. Binary-first: APIs take and return bytes;
 //! hex/base64/base64url live in [`codec`]. SM9 is feature-gated and disabled by default.
 //!
 //! SM2 sign/verify are **opts-first** ([`sm2::sign_with_opts`]); Engine + free functions
-//! share [`sm2::Sm2SignOpts`] / [`sm2::Sm2EncryptOpts`].
+//! share [`sm2::Sm2SignOpts`] / [`sm2::Sm2EncryptOpts`]. Shared [`sm2::wire`] layout
+//! keeps libsm + RustCrypto PKE contracts aligned.
 //!
 //! # Crypto backends (R14)
 //!
@@ -13,6 +14,7 @@
 //! - SM3/SM4 always use RustCrypto crates; not switched by these features.
 
 #![forbid(unsafe_code)]
+#![allow(deprecated)] // crate-root Format re-export until a later major removes it
 
 pub mod asn1;
 pub mod codec;

@@ -338,7 +338,7 @@ fn sig_wire_matrix_one_signature_all_wires() {
 fn sign_verify_many_matches_oneshot() {
     let kp = generate_keypair().unwrap();
     let msgs: [&[u8]; 3] = [b"a", b"bb", b"ccc"];
-    let sigs = sign_many(&kp.private_key, &msgs, SigEncoding::Der, Sm2SigPolicy::LowS).unwrap();
+    let sigs = sign_many(&kp.private_key, &msgs, SigEncoding::Der).unwrap();
     assert_eq!(sigs.len(), 3);
     for (m, s) in msgs.iter().zip(sigs.iter()) {
         assert!(verify(&kp.public_key, m, s, SigEncoding::Der).unwrap());
@@ -348,12 +348,11 @@ fn sign_verify_many_matches_oneshot() {
         .zip(sigs.iter())
         .map(|(m, s)| (*m, s.as_slice()))
         .collect();
-    let results =
-        verify_many(&kp.public_key, &items, SigEncoding::Der, Sm2SigPolicy::LowS).unwrap();
+    let results = verify_many(&kp.public_key, &items, SigEncoding::Der).unwrap();
     assert_eq!(results, vec![true, true, true]);
     let mut bad = items.clone();
     bad[1] = (b"nope", items[1].1);
-    let results = verify_many(&kp.public_key, &bad, SigEncoding::Der, Sm2SigPolicy::LowS).unwrap();
+    let results = verify_many(&kp.public_key, &bad, SigEncoding::Der).unwrap();
     assert_eq!(results, vec![true, false, true]);
 }
 

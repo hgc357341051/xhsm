@@ -8,6 +8,7 @@
 use ext_php_rs::types::array::ArrayKey;
 use ext_php_rs::types::ZendHashTable;
 use xhsm_core::error::{Error, Result};
+#[allow(deprecated)]
 use xhsm_core::format::{
     Format as CoreFormat, SigEncoding, SigWire, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding,
 };
@@ -123,7 +124,10 @@ fn parse_sig_wire(ht: &ZendHashTable) -> Result<SigWire> {
         ));
     }
     if let Some(fmt) = require_string(ht, "fmt")?.or(require_string(ht, "format")?) {
-        return Ok(CoreFormat::parse(&fmt)?.into());
+        #[allow(deprecated)]
+        {
+            return Ok(CoreFormat::parse(&fmt)?.into());
+        }
     }
     let sig = match require_string(ht, "sig")? {
         Some(s) => SigEncoding::parse(&s)?,

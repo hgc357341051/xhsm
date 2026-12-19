@@ -1,6 +1,6 @@
 # Threat model (short)
 
-## In scope (1.3.0+ / 1.4.0)
+## In scope (1.3.0+ / 1.5.0)
 
 - Integrity of SM2-PKE via C3 check (`ERR_AUTH` on tamper)
 - No padding-oracle detail on CBC/ECB decrypt failures (blurred message)
@@ -19,6 +19,8 @@
 - Prefer `Sm3::hmacVerify` / core `hmac_verify` over raw `==` on HMAC tags
 - SM4-ECB requires `allow_insecure_ecb=true` / `allowInsecureEcb` even if Cargo feature `ecb` is enabled (feature alone is not a silent bypass)
 - SM2-PKE / SM9 reject plaintext / ciphertext above **1 MiB** before KDF (DoS bound; ≥1.4.0)
+- SM4 one-shot reject plaintext / ciphertext above **16 MiB** (DoS bound; ≥1.5.0); prefer CTR/GCM streams for larger bodies
+- SM2-PKE wire layout (arrange/split/ASN.1/GmSSL dual-try/size) is shared across libsm + RustCrypto (≥1.5.0)
 
 ## Out of scope / documented limits
 

@@ -3,21 +3,23 @@
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
 use ext_php_rs::types::ZendHashTable;
-use xhsm_core::error::{Error, ErrorKind};
+use xhsm_core::engine::{DefaultSm9Engine, Sm9Engine};
+use xhsm_core::error::Error;
 use xhsm_core::format::WireEncoding;
 use xhsm_core::sm9::{
-    self, Sm9EncMasterPublicKey, Sm9MasterPrivateKey, Sm9SignMasterPublicKey, Sm9UserEncPrivateKey,
+    Sm9EncMasterPublicKey, Sm9MasterPrivateKey, Sm9SignMasterPublicKey, Sm9UserEncPrivateKey,
     Sm9UserSignPrivateKey,
 };
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::bytes::PhpBytes;
-use crate::exception::{guard, map_err};
+use crate::exception::{guard, map_decrypt_err, map_err};
 use crate::ini;
 use crate::key_material::KeyMaterial;
 use crate::options::{parse_wire_opt, require_assoc};
 use crate::util::{decode_wire, encode_wire};
 
+const ENGINE: DefaultSm9Engine = DefaultSm9Engine;
 const REDACTED: &str = "[xhsm: redacted]";
 
 fn export_denied() -> PhpException {
@@ -40,15 +42,6 @@ fn emit_to_hex_deprecated() {
         &ext_php_rs::flags::ErrorType::UserDeprecated,
         "Xhsm\\*Key::toHex() is deprecated; prefer export(Encoding::BINARY) or export(Encoding::HEX)",
     );
-}
-
-fn map_decrypt_err(err: Error) -> PhpException {
-    match err.kind() {
-        ErrorKind::InvalidFormat | ErrorKind::Decode | ErrorKind::Auth => {
-            map_err(Error::auth("decrypt failed"))
-        }
-        _ => map_err(err),
-    }
 }
 
 fn wire_from_options(options: Option<&ZendHashTable>) -> Result<WireEncoding, PhpException> {
@@ -116,7 +109,7 @@ impl Sm9 {
     #[php(name = "generateSignMasterKeyPair")]
     pub fn generate_sign_master_key_pair() -> Result<Sm9SignMasterKeyPair, PhpException> {
         guard(|| {
-            let kp = sm9::generate_sign_master_keypair();
+            let kp = ENGINE.generate_sign_master_keypair();
             Ok(Sm9SignMasterKeyPair {
                 sk: Sm9MasterPrivateKeyHandle {
                     inner: kp.private_key,
@@ -132,7 +125,7 @@ impl Sm9 {
     #[php(name = "generateEncMasterKeyPair")]
     pub fn generate_enc_master_key_pair() -> Result<Sm9EncMasterKeyPair, PhpException> {
         guard(|| {
-            let kp = sm9::generate_enc_master_keypair();
+            let kp = ENGINE.generate_enc_master_keypair();
             Ok(Sm9EncMasterKeyPair {
                 sk: Sm9MasterPrivateKeyHandle {
                     inner: kp.private_key,
@@ -333,7 +326,9 @@ impl Sm9MasterPrivateKeyHandle {
         id: PhpBytes,
     ) -> Result<Sm9UserSignPrivateKeyHandle, PhpException> {
         guard(|| {
-            let usk = sm9::extract_sign_user_key(&self.inner, id.as_slice()).map_err(map_err)?;
+            let usk = ENGINE
+                .extract_sign_user_key(&self.inner, id.as_slice())
+                .map_err(map_err)?;
             Ok(Sm9UserSignPrivateKeyHandle { inner: usk })
         })
     }
@@ -344,7 +339,9 @@ impl Sm9MasterPrivateKeyHandle {
         id: PhpBytes,
     ) -> Result<Sm9UserEncPrivateKeyHandle, PhpException> {
         guard(|| {
-            let usk = sm9::extract_enc_user_key(&self.inner, id.as_slice()).map_err(map_err)?;
+            let usk = ENGINE
+                .extract_enc_user_key(&self.inner, id.as_slice())
+                .map_err(map_err)?;
             Ok(Sm9UserEncPrivateKeyHandle { inner: usk })
         })
     }
@@ -440,7 +437,9 @@ impl Sm9SignMasterPublicKeyHandle {
         guard(|| {
             let wire = wire_from_options(options)?;
             let sig = decode_wire(signature.as_slice(), wire).map_err(map_err)?;
-            sm9::verify(&self.inner, id.as_slice(), data.as_slice(), &sig).map_err(map_err)
+            ENGINE
+                .verify(&self.inner, id.as_slice(), data.as_slice(), &sig)
+                .map_err(map_err)
         })
     }
 }
@@ -533,7 +532,9 @@ impl Sm9EncMasterPublicKeyHandle {
     ) -> Result<PhpBytes, PhpException> {
         guard(|| {
             let wire = wire_from_options(options)?;
-            let ct = sm9::encrypt(&self.inner, id.as_slice(), data.as_slice()).map_err(map_err)?;
+            let ct = ENGINE
+                .encrypt(&self.inner, id.as_slice(), data.as_slice())
+                .map_err(map_err)?;
             Ok(encode_wire(&ct, wire))
         })
     }
@@ -627,7 +628,8 @@ impl Sm9UserSignPrivateKeyHandle {
     ) -> Result<PhpBytes, PhpException> {
         guard(|| {
             let wire = wire_from_options(options)?;
-            let sig = sm9::sign(&self.inner, &master_public_key.inner, data.as_slice())
+            let sig = ENGINE
+                .sign(&self.inner, &master_public_key.inner, data.as_slice())
                 .map_err(map_err)?;
             Ok(encode_wire(&sig, wire))
         })
@@ -723,7 +725,9 @@ impl Sm9UserEncPrivateKeyHandle {
         guard(|| {
             let wire = wire_from_options(options)?;
             let ct = decode_wire(ciphertext.as_slice(), wire).map_err(map_decrypt_err)?;
-            let pt = sm9::decrypt(&self.inner, id.as_slice(), &ct).map_err(map_decrypt_err)?;
+            let pt = ENGINE
+                .decrypt(&self.inner, id.as_slice(), &ct)
+                .map_err(map_decrypt_err)?;
             Ok(PhpBytes(pt))
         })
     }
