@@ -24,6 +24,18 @@ fn keygen_sign_verify_der_raw() {
 }
 
 #[test]
+fn pke_c1_is_64_bytes_without_04_prefix() {
+    use super::pke::{C1_LEN, C3_LEN};
+    let kp = generate_keypair().unwrap();
+    let msg = b"layout-lock";
+    let ct = encrypt(&kp.public_key, msg, Sm2CipherMode::C1C3C2).unwrap();
+    assert_eq!(ct.len(), C1_LEN + C3_LEN + msg.len());
+    // Layout lock: C1 is raw X||Y (64), matching sm-crypto ≥ 0.5 (no 04 prefix).
+    assert_ne!(ct.len(), 65 + C3_LEN + msg.len());
+    assert_eq!(ct[C1_LEN..C1_LEN + C3_LEN].len(), C3_LEN);
+}
+
+#[test]
 fn encrypt_decrypt_roundtrip_and_modes() {
     let kp = generate_keypair().unwrap();
     let msg = b"\x00leading-zero-binary\xff";

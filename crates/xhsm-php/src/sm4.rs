@@ -81,7 +81,8 @@ impl Sm4 {
         guard(|| {
             let wire = parsed.wire;
             let mut iv_bytes = decode_iv_hex(&iv)?;
-            let ct = decode_wire(data.as_slice(), wire).map_err(map_err)?;
+            // Blur InvalidFormat/Decode/Auth (wire + crypto) at the PHP boundary.
+            let ct = decode_wire(data.as_slice(), wire).map_err(map_sm4_decrypt_err)?;
             let Sm4CryptoOptions {
                 mode,
                 aad,
@@ -92,16 +93,8 @@ impl Sm4 {
                 mode,
                 allow_insecure_ecb,
             };
-            // Blur Decode vs Auth (malformed vs tag fail) at the PHP boundary.
-            let pt =
-                sm4::decrypt(key, &iv_bytes, &ct, opts, aad.as_bytes()).map_err(|e| {
-                    match e.kind() {
-                        xhsm_core::error::ErrorKind::Decode | xhsm_core::error::ErrorKind::Auth => {
-                            map_err(xhsm_core::Error::auth("decrypt failed"))
-                        }
-                        _ => map_err(e),
-                    }
-                })?;
+            let pt = sm4::decrypt(key, &iv_bytes, &ct, opts, aad.as_bytes())
+                .map_err(map_sm4_decrypt_err)?;
             sm4::zeroize_iv(&mut iv_bytes);
             Ok(PhpBytes(pt))
         })
@@ -168,5 +161,14 @@ fn decode_iv_hex(iv: &str) -> Result<Vec<u8>, PhpException> {
         Ok(Vec::new())
     } else {
         xhsm_core::codec::hex_decode(iv).map_err(map_err)
+    }
+}
+
+fn map_sm4_decrypt_err(err: xhsm_core::Error) -> PhpException {
+    match err.kind() {
+        xhsm_core::error::ErrorKind::InvalidFormat
+        | xhsm_core::error::ErrorKind::Decode
+        | xhsm_core::error::ErrorKind::Auth => map_err(xhsm_core::Error::auth("decrypt failed")),
+        _ => map_err(err),
     }
 }

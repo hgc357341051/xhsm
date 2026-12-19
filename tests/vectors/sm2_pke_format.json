@@ -1,0 +1,23 @@
+{
+  "title": "SM2-PKE ciphertext layout lock (no private keys)",
+  "xhsm": {
+    "c1_bytes": 64,
+    "c1_prefix_04": false,
+    "c3_bytes": 32,
+    "default_mode": "C1C3C2",
+    "layout": "C1(64) || C3(32) || C2(n)",
+    "ct_len_hex_for_n_byte_pt": "2 * (64 + 32 + n)"
+  },
+  "peers": {
+    "sm-crypto_ge_0.5": {
+      "c1_bytes": 64,
+      "c1_prefix_04": false,
+      "notes": "doEncrypt hex CT matches xhsm C1C3C2 length formula; verified live in js/xhsm-verify/test/pke_format.test.js"
+    },
+    "gmssl_tongsuo": {
+      "c1_bytes": 65,
+      "c1_prefix_04": true,
+      "notes": "Strip leading 04 before xhsm decrypt; no committed decrypt KAT yet"
+    }
+  }
+}

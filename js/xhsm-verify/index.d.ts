@@ -1,7 +1,7 @@
 export type SignatureFormat = 'der-hex' | 'raw-hex' | 'der-base64' | 'raw-base64'
 export type SigEncoding = 'DER' | 'RAW'
 export type WireEncoding = 'HEX' | 'BASE64' | 'BASE64URL' | 'BINARY'
-export type SigPolicy = 'LOW_S' | 'PERMISSIVE' | 'LOWS'
+export type SigPolicy = 'LOW_S' | 'LOWS' | 'LOW-S' | 'PERMISSIVE' | 'LEGACY'
 
 export interface VerifyOptions {
   /** Preferred (1.2+): orthogonal to `wire`. */

@@ -143,6 +143,59 @@ console.log('--- LowS rejects high-s malleant ---')
   check('HIGH_S under PERMISSIVE → true', okPerm, true)
   const okDefault = verifySignature(data, SIGS['raw-hex'], PK, { sig: 'RAW', wire: 'HEX' })
   check('normal low-s default → true', okDefault, true)
+  const okHyphen = verifySignature(data, highDer, PK, {
+    sig: 'DER',
+    wire: 'HEX',
+    policy: 'LOW-S',
+  })
+  check('HIGH_S under LOW-S alias → false', okHyphen, false)
+  let unknownThrew = false
+  try {
+    verifySignature(data, SIGS['der-hex'], PK, { sig: 'DER', wire: 'HEX', policy: 'FOO' })
+  } catch (_) {
+    unknownThrew = true
+  }
+  check('unknown policy throws', unknownThrew, true)
+}
+
+// ---------- 8. default options = DER×HEX; Uint8Array msg; BASE64URL/BINARY ----------
+console.log('--- defaults / TypedArray msg / BASE64URL+BINARY ---')
+{
+  const okDef = verifySignature(data, SIGS['der-hex'], PK)
+  check('omitted options → DER×HEX → true', okDef, true)
+
+  const msgBytes = Uint8Array.from(Buffer.from(data, 'utf8'))
+  const okUa = verifySignature(msgBytes, SIGS['der-hex'], PK, { sig: 'DER', wire: 'HEX' })
+  check('Uint8Array msg → true', okUa, true)
+
+  const { hexToBase64, base64UrlToHex } = require('../web.js')
+  // Derive BASE64URL from der-hex via standard base64 then URL-safe.
+  const derB64 = hexToBase64(SIGS['der-hex'])
+  const derB64Url = derB64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const okUrl = verifySignature(data, derB64Url, PK, { sig: 'DER', wire: 'BASE64URL' })
+  check('BASE64URL wire → true', okUrl, true)
+  // Round-trip sanity for exported helper
+  check('base64UrlToHex roundtrip', base64UrlToHex(derB64Url), SIGS['der-hex'])
+
+  const derBin = Buffer.from(SIGS['der-hex'], 'hex')
+  const okBin = verifySignature(data, derBin, PK, { sig: 'DER', wire: 'BINARY' })
+  check('BINARY wire → true', okBin, true)
+
+  let mixThrew = false
+  try {
+    verifySignature(data, SIGS['der-hex'], PK, { format: 'der-hex', wire: 'HEX' })
+  } catch (_) {
+    mixThrew = true
+  }
+  check('mixed format+wire throws', mixThrew, true)
+}
+
+// ---------- 9. DER trailing garbage rejected under LowS ----------
+console.log('--- DER trailing garbage → LowS parse fail → false ---')
+{
+  const trailing = SIGS['der-hex'] + '00'
+  const ok = verifySignature(data, trailing, PK, { sig: 'DER', wire: 'HEX', policy: 'LOW_S' })
+  check('DER+trailing under LOW_S → false', ok, false)
 }
 
 // ---------- 总结 ----------

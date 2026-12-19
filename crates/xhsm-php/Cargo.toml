@@ -19,3 +19,4 @@ ecb = ["xhsm-core/ecb"]
 [dependencies]
 xhsm-core = { workspace = true }
 ext-php-rs = { workspace = true }
+zeroize = { workspace = true }

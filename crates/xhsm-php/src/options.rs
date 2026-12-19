@@ -96,7 +96,17 @@ pub fn parse_sm2_cipher_options(ht: &ZendHashTable) -> Result<Sm2CipherOptions> 
 }
 
 /// Accept `sig`+`wire`, or legacy combined `fmt` / `format` (`DER_HEX`, …).
+/// Mixing welded `format`/`fmt` with orthogonal `sig`/`wire` is rejected.
 fn parse_sig_wire(ht: &ZendHashTable) -> Result<SigWire> {
+    let has_fmt = opt_string(ht, "fmt")
+        .or_else(|| opt_string(ht, "format"))
+        .is_some();
+    let has_ortho = opt_string(ht, "sig").is_some() || opt_string(ht, "wire").is_some();
+    if has_fmt && has_ortho {
+        return Err(Error::invalid_param(
+            "do not mix format/fmt with sig/wire; pick one vocabulary",
+        ));
+    }
     if let Some(fmt) = opt_string(ht, "fmt").or_else(|| opt_string(ht, "format")) {
         return Ok(CoreFormat::parse(&fmt)?.into());
     }

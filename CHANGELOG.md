@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.2.2 — Post-1.2.1 deep-dig hardening
+
+Residual security / interop pass after 1.2.1. No R14/R16.
+
+### Fixed
+
+- PHP decrypt oracle blur now includes **wire decode** failures (`InvalidFormat` / `Decode`) → `ERR_AUTH` (SM2-PKE + SM4)
+- JS `xhsm-verify`: `LOW-S` / `LEGACY` policy aliases; **unknown policy throws**; TypedArray/`Buffer` msg normalized; strict DER (trailing / non-shortest INTEGER); default options DER×HEX; reject mixed `format`+`sig`/`wire`
+- Profile / options reject mixed welded `format`/`fmt` with orthogonal `sig`/`wire`
+- SM2-PKE wipe shared-secret coords (`x2`/`y2`) and KDF scratch buffers
+- FastAdmin: cache handles by env name; forward profile `wire` / `allowInsecureEcb` / `sigPolicy`
+- `Sm4Key::{encrypt,decrypt}` parse options inside FFI `guard`
+
+### Added
+
+- `Encoding::BINARY` import/export (raw key bytes; preferred over HEX to reduce reinjection)
+- `xhsm-verify` re-exports `base64UrlToHex` / `binaryToHex`; peer `sm-crypto` floor **^0.5.0**
+- SM2-PKE format lock notes + sm-crypto live layout check (no private keys committed)
+
+### Docs
+
+- Threat model / interop / migration updated for wire-inclusive oracle blur, BINARY encoding, sm-crypto 0.5
+
 ## 1.2.1 — Hardening audit fixes (FFI, LowS, oracles, interop)
 
 Post-1.2.0 security/bug audit (XHS-16). No R14/R16 features.
