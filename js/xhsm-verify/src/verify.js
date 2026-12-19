@@ -49,26 +49,29 @@ function createVerify(sm2) {
       throw new Error('unsupported wire encoding')
     }
 
+    // sm-crypto arrayToHex uses .map(); TypedArray .map clamps to bytes — convert first.
+    const msgForPeer = normalizeMsg(msg)
+
+    // Always run peer verify before LowS gate (parity with xhsm-core ≥1.8.0).
+    const cryptoOk = !!sm2.doVerifySignature(msgForPeer, sigHex, publicKey, {
+      hash: true,
+      der: isDer,
+      userId: userId,
+    })
     if (policy === 'LOW_S') {
-      let highS
+      let highS = false
       try {
         highS = signatureIsHighS(sigHex, isDer)
       } catch (_) {
         return false
       }
-      if (highS) return false
+      return cryptoOk && !highS
     }
-
-    // sm-crypto arrayToHex uses .map(); TypedArray .map clamps to bytes — convert first.
-    const msgForPeer = normalizeMsg(msg)
-
-    const ok = sm2.doVerifySignature(msgForPeer, sigHex, publicKey, {
-      hash: true,
-      der: isDer,
-      userId: userId,
-    })
-    return !!ok
+    return cryptoOk
   }
+
+  /** Soft cap matching xhsm-core `MAX_BATCH` (DoS hygiene). */
+  const MAX_BATCH = 10000
 
   /**
    * Batch verify: same public key / options for every item.
@@ -80,6 +83,9 @@ function createVerify(sm2) {
   function verifyMany(items, publicKey, options) {
     if (!Array.isArray(items)) {
       throw new Error('verifyMany expects an array of {msg, sig}')
+    }
+    if (items.length > MAX_BATCH) {
+      throw new Error('verifyMany exceeds MAX_BATCH (10000 items)')
     }
     return items.map((it) => {
       if (!it || typeof it !== 'object') {

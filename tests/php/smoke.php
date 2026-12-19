@@ -474,6 +474,14 @@ if (!Xhsm\Sm3::hmacVerify('k', 'm', $mac) || Xhsm\Sm3::hmacVerify('k', 'm', '00'
     fail('hmacVerify');
 }
 ok('Sm3::hmacVerify');
+// Attacker-shaped tags must not throw (exception oracle); bad hex / wrong len → false
+if (Xhsm\Sm3::hmacVerify('k', 'm', str_repeat('z', 64)) !== false) {
+    fail('hmacVerify bad hex should be false');
+}
+if (Xhsm\Sm3::hmacVerify('k', 'm', 'short') !== false) {
+    fail('hmacVerify short tag should be false');
+}
+ok('hmacVerify bad tag → false (no throw)');
 
 // Options unknown keys rejected (1.7.0 — Profile parity)
 try {

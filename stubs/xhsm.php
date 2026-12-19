@@ -146,7 +146,7 @@ namespace Xhsm {
     {
         public static function hash(string $data): string {}
         public static function hmac(string $key, string $data): string {}
-        /** Constant-time verify; $tag = raw 32 bytes or 64-char hex from hmac(). */
+        /** Constant-time verify; $tag = raw 32 bytes or 64-char hex from hmac(). Bad shape → false (no throw). */
         public static function hmacVerify(string $key, string $data, string $tag): bool {}
         public static function hasher(): Sm3Hasher {}
     }

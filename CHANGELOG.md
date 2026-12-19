@@ -19,6 +19,8 @@
 
 - GCM 一次性解密路径擦除 `j0` / tag / keystream 临时缓冲
 - CTR 流 Drop 注释诚实说明无法擦除 opaque cipher 状态
+- PHP `Sm3::hmacVerify`：错误形态 / 坏 hex → `false`（不对攻击者 tag 抛异常）
+- JS `xhsm-verify`：`verifyMany` `MAX_BATCH` 10_000；LowS 先验签再门控（与 core 对齐）
 - 单测锁定：超大消息/哈希、HMAC 错长、LowS 行为；PHP smoke 覆盖 HEX 拒绝 + 二进制 IV
 
 ### 文档
