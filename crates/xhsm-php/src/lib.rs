@@ -1,12 +1,13 @@
 #![cfg_attr(windows, feature(abi_vectorcall))]
 
-//! xhsm 1.0 PHP extension — key-centric Binary-first bindings over `xhsm-core`.
+//! xhsm 1.1 PHP extension — key-centric Binary-first bindings over `xhsm-core`.
 //!
-//! Public surface: opaque keys, Sig/Wire, Profile, Sm3/Sm4 helpers + `xhsm_version()`.
-//! Deleted vs 0.2: static hex `Sm2::sign` / `Sm4::encrypt`, combined `Format::*`.
+//! Public surface: opaque keys, Sig/Wire (incl. Binary + Base64Url), Profile,
+//! Sm3/Sm4 helpers, Sm4Ctr streaming + `xhsm_version()`.
 
 use ext_php_rs::prelude::*;
 
+mod bytes;
 mod codec;
 mod exception;
 mod format;
@@ -28,7 +29,7 @@ use profile::Profile;
 use sm2::Sm2;
 use sm3::Sm3;
 use sm3_hasher::Sm3Hasher;
-use sm4::Sm4;
+use sm4::{Sm4, Sm4Ctr};
 
 #[php_function]
 pub fn xhsm_version() -> String {
@@ -47,6 +48,7 @@ pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
         .class::<Sm3>()
         .class::<Sm3Hasher>()
         .class::<Sm4>()
+        .class::<Sm4Ctr>()
         .class::<Sm2KeyPair>()
         .class::<Sm2PrivateKeyHandle>()
         .class::<Sm2PublicKeyHandle>()

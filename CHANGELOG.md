@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.1.0 — Wire::Binary / Base64Url, engines, CTR stream
+
+Implements design-v1.1 tranche R1–R5 (+ cheap R6/R10). See [`docs/design-v1.1.md`](docs/design-v1.1.md).
+
+### Added
+
+- `Wire::BINARY` and `Wire::BASE64_URL` for SM2 signatures and (via options) SM2-PKE / SM4 ciphertext
+- Core `codec::{encode_wire,decode_wire,base64url_*}` + `SigWire` (orthogonal sig×wire)
+- `xhsm_core::engine` traits (`Sm2Engine` / `Sm3Engine` / `Sm4Engine`) with Default backends
+- SM4-CTR streaming: core `CtrStream`, PHP `Xhsm\Sm4Ctr` / `Sm4::ctrStream`
+- Key handles `__debugInfo` redaction
+
+### Changed
+
+- `Sm2SigPolicy::default()` is **LowS** (was Permissive); `Sm4Options::default().mode` is **Gcm** (was Cbc)
+- Workspace version **1.1.0**
+
+### Unchanged
+
+- Opaque keys; no Scenario; hand-rolled SM4-GCM + KATs; default wire remains Hex
+
 ## 1.0.0 — Key-centric PHP API
 
 Breaking redesign per [`docs/design-v1.md`](docs/design-v1.md) (D1–D5 decided).

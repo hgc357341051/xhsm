@@ -1,6 +1,6 @@
 # xhsm design v1.1 — deeper redesign after 1.0.0
 
-> **Status:** Plan for 1.1+; ranked backlog beyond design-v1 Phase D.  
+> **Status:** Plan + **1.1.0 tranche (R1–R5) implemented** in follow-up PR; R6–R16 remain queued.  
 > **Baseline:** PHP **1.0.0** on `main` (PR #12) implements design-v1 D1–D5 / Phase C.  
 > **Constraints:** Binary-first; no Scenario revival; no fake anti-RE; opaque keys; KATs stay green.
 
@@ -44,16 +44,16 @@ Still refuse: Scenario, Packagist framework SDKs, string obfuscation “anti-RE�
 
 | Rank | Item | Break | Notes |
 |------|------|-------|-------|
-| **R1** | Ship `Wire::Binary` + `Wire::Base64Url` for signatures | Additive | Classic Phase D |
-| **R2** | SM4 + SM2-PKE ciphertext/IV honor `wire` (default Hex) | Soft | Closes P7 lie |
-| **R3** | Core path is `SigEncoding`×`WireEncoding`; `Format` = legacy alias only | Core | Unweld |
-| **R4** | Thin `engine::{Sm2,Sm3,Sm4}` traits + Default backends | Additive | Backend swap hook |
-| **R5** | SM4-CTR streaming (core + PHP); GCM stream later | Additive | Large payloads |
-| R6 | Align `Sm2SigPolicy` / `Sm4Options` `Default` | Soft | Footgun fix |
+| **R1** | Ship `Wire::Binary` + `Wire::Base64Url` for signatures | Additive | **Done in 1.1.0** |
+| **R2** | SM4 + SM2-PKE ciphertext honor `wire` (default Hex; IV stays hex from nonce) | Soft | **Done in 1.1.0** |
+| **R3** | Core path is `SigWire` / `SigEncoding`×`WireEncoding`; `Format` = legacy alias | Core | **Done in 1.1.0** |
+| **R4** | Thin `engine::{Sm2,Sm3,Sm4}` traits + Default backends | Additive | **Done in 1.1.0** |
+| **R5** | SM4-CTR streaming (core + PHP); GCM stream later | Additive | **Done in 1.1.0** (CTR) |
+| R6 | Align `Sm2SigPolicy` / `Sm4Options` `Default` | Soft | **Done in 1.1.0** |
 | R7 | Split `sm2.rs` → sign / pke / keygen | None | Readability |
 | R8 | Gated `export(Encoding)`; deprecate bare `toHex` | **Hard** | P3 — target 1.2 |
 | R9 | Profile reject unknown keys; core `profile.rs`; align FastAdmin `alg` | Soft | Schema honesty |
-| R10 | `__debugInfo` redact; deny serialization | Soft | Defense in depth |
+| R10 | `__debugInfo` redact; deny serialization | Soft | **Partial in 1.1.0** (`__debugInfo`); serialize deny queued |
 | R11 | JS: Sig×Wire + Base64Url/Binary + LowS; CI runs tests | JS break | Interop |
 | R12 | `examples/_shared`; stop per-call hex import in helpers | Docs | DX |
 | R13 | Extract `kat/`; unify dual SM3 digesters | None | Auditability |

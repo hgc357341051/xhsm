@@ -31,9 +31,34 @@ pub struct Sm4Options {
 impl Default for Sm4Options {
     fn default() -> Self {
         Self {
-            mode: Sm4Mode::Cbc,
+            mode: Sm4Mode::Gcm,
             allow_insecure_ecb: false,
         }
+    }
+}
+
+/// Incremental SM4-CTR (encrypt ≡ decrypt). Prefer one-shot [`encrypt`] for small buffers.
+pub struct CtrStream {
+    cipher: Sm4Ctr,
+}
+
+impl CtrStream {
+    pub fn new(key: &Sm4Key, iv: &[u8]) -> Result<Self> {
+        use ctr::cipher::KeyIvInit;
+        require_iv(iv, 16)?;
+        let key_ga = GenericArray::from_slice(key.as_bytes());
+        let iv_ga = GenericArray::from_slice(iv);
+        Ok(Self {
+            cipher: Sm4Ctr::new(key_ga, iv_ga),
+        })
+    }
+
+    /// Apply keystream in-place to a chunk (XOR). Returns the same bytes transformed.
+    pub fn update(&mut self, data: &[u8]) -> Vec<u8> {
+        use ctr::cipher::StreamCipher;
+        let mut buf = data.to_vec();
+        self.cipher.apply_keystream(&mut buf);
+        buf
     }
 }
 
@@ -250,6 +275,31 @@ mod tests {
         };
         let ct = encrypt(&key, &iv, b"\x00ctr-bin", opts, &[]).unwrap();
         assert_eq!(decrypt(&key, &iv, &ct, opts, &[]).unwrap(), b"\x00ctr-bin");
+    }
+
+    #[test]
+    fn ctr_stream_matches_oneshot() {
+        let key = Sm4Key::from_hex("0123456789abcdeffedcba9876543210").unwrap();
+        let iv = [9u8; 16];
+        let pt = b"hello streaming ctr payload!!";
+        let opts = Sm4Options {
+            mode: Sm4Mode::Ctr,
+            allow_insecure_ecb: false,
+        };
+        let oneshot = encrypt(&key, &iv, pt, opts, &[]).unwrap();
+        let mut stream = CtrStream::new(&key, &iv).unwrap();
+        let mut streamed = Vec::new();
+        streamed.extend_from_slice(&stream.update(&pt[..10]));
+        streamed.extend_from_slice(&stream.update(&pt[10..]));
+        assert_eq!(streamed, oneshot);
+        // Decrypt with a fresh stream
+        let mut dec = CtrStream::new(&key, &iv).unwrap();
+        assert_eq!(dec.update(&streamed), pt);
+    }
+
+    #[test]
+    fn default_options_are_gcm() {
+        assert_eq!(Sm4Options::default().mode, Sm4Mode::Gcm);
     }
 
     #[test]

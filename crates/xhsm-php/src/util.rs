@@ -1,38 +1,25 @@
 //! Shared PHP↔core boundary helpers (binary strings, wire encoding).
 
 use ext_php_rs::exception::PhpException;
-use xhsm_core::codec;
-use xhsm_core::error::Error;
-use xhsm_core::format::{Format as CoreFormat, WireEncoding};
+use xhsm_core::codec::{self, WireBytes};
+use xhsm_core::format::WireEncoding;
 use xhsm_core::keys::{Sm2PrivateKey, Sm2PublicKey, Sm4Key};
 use xhsm_core::Result as CoreResult;
 
+use crate::bytes::PhpBytes;
 use crate::exception::map_err;
 
-/// PHP binary string from raw bytes (may contain NUL).
-pub fn bytes_to_php_binary(bytes: Vec<u8>) -> String {
-    // SAFETY: PHP strings are byte-oriented; UTF-8 validity is not required.
-    unsafe { String::from_utf8_unchecked(bytes) }
-}
-
-pub fn encode_wire(sig: &[u8], format: CoreFormat) -> CoreResult<String> {
-    match format.wire_encoding() {
-        WireEncoding::Hex => Ok(codec::hex_encode(sig)),
-        WireEncoding::Base64 => Ok(codec::base64_encode(sig)),
-        WireEncoding::Base64Url | WireEncoding::Binary => Err(Error::unsupported(
-            "wire Base64Url/Binary not yet implemented",
-        )),
+/// Encode crypto output for a wire encoding → PHP binary-capable string.
+pub fn encode_wire(data: &[u8], wire: WireEncoding) -> PhpBytes {
+    match codec::encode_wire(data, wire) {
+        WireBytes::Text(s) => PhpBytes(s.into_bytes()),
+        WireBytes::Raw(v) => PhpBytes(v),
     }
 }
 
-pub fn decode_wire(sig: &str, format: CoreFormat) -> CoreResult<Vec<u8>> {
-    match format.wire_encoding() {
-        WireEncoding::Hex => codec::hex_decode(sig),
-        WireEncoding::Base64 => codec::base64_decode(sig),
-        WireEncoding::Base64Url | WireEncoding::Binary => Err(Error::unsupported(
-            "wire Base64Url/Binary not yet implemented",
-        )),
-    }
+/// Decode a PHP binary string according to wire encoding.
+pub fn decode_wire(input: &[u8], wire: WireEncoding) -> CoreResult<Vec<u8>> {
+    codec::decode_wire(input, wire)
 }
 
 pub fn sm2_sk_from_hex(hex: &str) -> CoreResult<Sm2PrivateKey> {
