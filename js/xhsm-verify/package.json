@@ -1,6 +1,6 @@
 {
   "name": "xhsm-verify",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "xhsm \u56fd\u5bc6\u6269\u5c55\u524d\u7aef\u9a8c\u7b7e\u5de5\u5177\u5305\uff1a\u5c01\u88c5 SM2 \u7b7e\u540d\u683c\u5f0f\u8f6c\u6362\u4e0e\u591a\u7aef\u9a8c\u7b7e\uff0c\u914d\u5408 PHP xhsm \u6269\u5c55\u4f7f\u7528",
   "main": "index.js",
   "types": "index.d.ts",

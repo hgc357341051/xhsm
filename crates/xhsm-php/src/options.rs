@@ -53,7 +53,7 @@ pub fn parse_sm2_sign_options(ht: &ZendHashTable) -> Result<Sm2SignOptions> {
         Some(s) => Sm2SigPolicy::parse(&s)?,
         None => sm2::DEFAULT_SIGN_POLICY,
     };
-    let user_id = opt_string(ht, "userId");
+    let user_id = opt_string(ht, "userId").or_else(|| opt_string(ht, "user_id"));
     Ok(Sm2SignOptions {
         sig_wire,
         sig_policy,
@@ -73,7 +73,7 @@ pub fn parse_sm2_verify_options(ht: &ZendHashTable) -> Result<Sm2VerifyOptions> 
         Some(s) => Sm2SigPolicy::parse(&s)?,
         None => sm2::DEFAULT_VERIFY_POLICY,
     };
-    let user_id = opt_string(ht, "userId");
+    let user_id = opt_string(ht, "userId").or_else(|| opt_string(ht, "user_id"));
     Ok(Sm2VerifyOptions {
         sig_wire,
         sig_policy,
@@ -95,9 +95,9 @@ pub fn parse_sm2_cipher_options(ht: &ZendHashTable) -> Result<Sm2CipherOptions> 
     Ok(Sm2CipherOptions { mode, wire })
 }
 
-/// Accept `sig`+`wire`, or legacy combined `fmt` (`DER_HEX`, …).
+/// Accept `sig`+`wire`, or legacy combined `fmt` / `format` (`DER_HEX`, …).
 fn parse_sig_wire(ht: &ZendHashTable) -> Result<SigWire> {
-    if let Some(fmt) = opt_string(ht, "fmt") {
+    if let Some(fmt) = opt_string(ht, "fmt").or_else(|| opt_string(ht, "format")) {
         return Ok(CoreFormat::parse(&fmt)?.into());
     }
     let sig = match opt_string(ht, "sig") {

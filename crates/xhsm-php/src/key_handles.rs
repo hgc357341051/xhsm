@@ -307,4 +307,16 @@ impl Sm4KeyHandle {
         let parsed = Sm4::parse_opts(options)?;
         Sm4::decrypt_with_key_opts(&self.inner, iv, data, parsed)
     }
+
+    /// Incremental SM4-CTR from opaque key + hex IV (no key hex on the PHP heap).
+    #[php(name = "ctrStream")]
+    pub fn ctr_stream(&self, iv_hex: String) -> Result<crate::sm4::Sm4Ctr, PhpException> {
+        crate::sm4::Sm4Ctr::from_core_key(&self.inner, &iv_hex)
+    }
+
+    /// @deprecated Prefer `export(Encoding::HEX)`.
+    #[php(name = "toHex")]
+    pub fn to_hex(&self) -> Result<String, PhpException> {
+        self.export("HEX".into())
+    }
 }

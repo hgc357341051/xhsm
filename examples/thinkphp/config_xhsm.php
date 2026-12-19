@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-// Example-only. No default_scenario / default_signature_version / keys injection.
+// Example-only. Prefer Sig×Wire over legacy Format tokens.
 return [
-    'default_format' => 'DER_HEX',
+    'default_sig' => 'DER',
+    'default_wire' => 'HEX',
 ];

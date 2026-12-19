@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.2.0') {
+if (xhsm_version() !== '1.2.1') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -199,5 +199,47 @@ try {
 } catch (Throwable $e) {
     ok('serialize denied on private key');
 }
+
+ob_start();
+var_dump($sk);
+$dump = ob_get_clean();
+if (strpos($dump, '[xhsm: redacted]') === false) {
+    fail('var_dump/__debugInfo should redact');
+}
+ok('__debugInfo redacted');
+
+// format / user_id aliases (profile-shaped options)
+$sigFmt = $sk->sign('alias', ['format' => 'DER_HEX', 'user_id' => '1234567812345678']);
+if (!$pk->verify('alias', $sigFmt, ['format' => 'DER_HEX', 'user_id' => '1234567812345678'])) {
+    fail('format/user_id option aliases');
+}
+ok('format + user_id aliases');
+
+// Short / malformed SM2 ciphertext → ERR_AUTH (blur Decode vs Auth)
+try {
+    $sk->decrypt('00');
+    fail('short SM2 ct should throw');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_AUTH) {
+        fail('short SM2 ct code=' . $e->getCode() . ' expected ERR_AUTH');
+    }
+    ok('short SM2 ct → ERR_AUTH (oracle blur)');
+}
+
+// Profile rejects wrong-typed known keys
+try {
+    Xhsm\Profile::fromArray(['alg' => 'sm4', 'mode' => 1]);
+    fail('non-string mode should fail');
+} catch (Xhsm\Exception $e) {
+    ok('Profile rejects wrong-typed mode');
+}
+
+// Sm4Key::ctrStream (opaque key, no hex re-import)
+$ivCtr2 = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_CTR);
+$ctrH = $sm4k->ctrStream($ivCtr2);
+if ($ctrH->update('opaque') !== (Xhsm\Sm4Ctr::fromHex($keyHex, $ivCtr2))->update('opaque')) {
+    fail('Sm4Key::ctrStream mismatch');
+}
+ok('Sm4Key::ctrStream');
 
 echo "ALL PASSED\n";

@@ -2,26 +2,37 @@
 
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::types::ZendHashTable;
+use xhsm_core::error::{Error, ErrorKind};
 use xhsm_core::format::{SigWire, Sm2CipherMode, WireEncoding};
 use xhsm_core::keys::{Sm2PrivateKey, Sm2PublicKey};
 use xhsm_core::sm2;
 
 use crate::bytes::PhpBytes;
-use crate::exception::map_err;
+use crate::exception::{guard, map_err};
 use crate::options::{
     parse_sm2_cipher_options, parse_sm2_sign_options, parse_sm2_verify_options, require_assoc,
     Sm2CipherOptions, Sm2SignOptions, Sm2VerifyOptions,
 };
 use crate::util::{decode_wire, encode_wire};
 
+/// Blur Decode vs Auth on decrypt so callers cannot oracle malformed vs integrity fail.
+fn map_decrypt_err(err: Error) -> PhpException {
+    match err.kind() {
+        ErrorKind::Decode | ErrorKind::Auth => map_err(Error::auth("decrypt failed")),
+        _ => map_err(err),
+    }
+}
+
 pub fn encrypt_with_pk(
     pk: &Sm2PublicKey,
     data: PhpBytes,
     options: Option<&ZendHashTable>,
 ) -> Result<PhpBytes, PhpException> {
-    let parsed = parse_cipher_opts(options)?;
-    let ct = sm2::encrypt(pk, data.as_slice(), parsed.mode).map_err(map_err)?;
-    Ok(encode_wire(&ct, parsed.wire))
+    guard(|| {
+        let parsed = parse_cipher_opts(options)?;
+        let ct = sm2::encrypt(pk, data.as_slice(), parsed.mode).map_err(map_err)?;
+        Ok(encode_wire(&ct, parsed.wire))
+    })
 }
 
 pub fn decrypt_with_sk(
@@ -29,10 +40,12 @@ pub fn decrypt_with_sk(
     data: PhpBytes,
     options: Option<&ZendHashTable>,
 ) -> Result<PhpBytes, PhpException> {
-    let parsed = parse_cipher_opts(options)?;
-    let ct = decode_wire(data.as_slice(), parsed.wire).map_err(map_err)?;
-    let pt = sm2::decrypt_auto(sk, &ct, parsed.mode).map_err(map_err)?;
-    Ok(PhpBytes(pt))
+    guard(|| {
+        let parsed = parse_cipher_opts(options)?;
+        let ct = decode_wire(data.as_slice(), parsed.wire).map_err(map_err)?;
+        let pt = sm2::decrypt_auto(sk, &ct, parsed.mode).map_err(map_decrypt_err)?;
+        Ok(PhpBytes(pt))
+    })
 }
 
 pub fn sign_with_sk(
@@ -40,15 +53,18 @@ pub fn sign_with_sk(
     data: PhpBytes,
     options: Option<&ZendHashTable>,
 ) -> Result<PhpBytes, PhpException> {
-    let parsed = parse_sign_opts(options)?;
-    let encoding = parsed.sig_wire.sig;
-    let sig = if let Some(uid) = parsed.user_id {
-        sm2::sign_with_id_and_policy(sk, data.as_slice(), &uid, encoding, parsed.sig_policy)
-            .map_err(map_err)?
-    } else {
-        sm2::sign_with_policy(sk, data.as_slice(), encoding, parsed.sig_policy).map_err(map_err)?
-    };
-    Ok(encode_wire(&sig, parsed.sig_wire.wire))
+    guard(|| {
+        let parsed = parse_sign_opts(options)?;
+        let encoding = parsed.sig_wire.sig;
+        let sig = if let Some(uid) = parsed.user_id {
+            sm2::sign_with_id_and_policy(sk, data.as_slice(), &uid, encoding, parsed.sig_policy)
+                .map_err(map_err)?
+        } else {
+            sm2::sign_with_policy(sk, data.as_slice(), encoding, parsed.sig_policy)
+                .map_err(map_err)?
+        };
+        Ok(encode_wire(&sig, parsed.sig_wire.wire))
+    })
 }
 
 pub fn verify_with_pk(
@@ -57,16 +73,25 @@ pub fn verify_with_pk(
     signature: PhpBytes,
     options: Option<&ZendHashTable>,
 ) -> Result<bool, PhpException> {
-    let parsed = parse_verify_opts(options)?;
-    let sig = decode_wire(signature.as_slice(), parsed.sig_wire.wire).map_err(map_err)?;
-    let encoding = parsed.sig_wire.sig;
-    if let Some(uid) = parsed.user_id {
-        sm2::verify_with_id_and_policy(pk, data.as_slice(), &sig, &uid, encoding, parsed.sig_policy)
+    guard(|| {
+        let parsed = parse_verify_opts(options)?;
+        let sig = decode_wire(signature.as_slice(), parsed.sig_wire.wire).map_err(map_err)?;
+        let encoding = parsed.sig_wire.sig;
+        if let Some(uid) = parsed.user_id {
+            sm2::verify_with_id_and_policy(
+                pk,
+                data.as_slice(),
+                &sig,
+                &uid,
+                encoding,
+                parsed.sig_policy,
+            )
             .map_err(map_err)
-    } else {
-        sm2::verify_with_policy(pk, data.as_slice(), &sig, encoding, parsed.sig_policy)
-            .map_err(map_err)
-    }
+        } else {
+            sm2::verify_with_policy(pk, data.as_slice(), &sig, encoding, parsed.sig_policy)
+                .map_err(map_err)
+        }
+    })
 }
 
 fn parse_sign_opts(options: Option<&ZendHashTable>) -> Result<Sm2SignOptions, PhpException> {

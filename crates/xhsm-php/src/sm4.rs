@@ -37,6 +37,7 @@ impl Sm4 {
     }
 
     /// Create an incremental SM4-CTR cipher (encrypt ≡ decrypt).
+    /// Prefer [`Sm4Ctr::from_key`] with an opaque `Sm4Key` when possible.
     #[php(name = "ctrStream")]
     pub fn ctr_stream(key_hex: String, iv_hex: String) -> Result<Sm4Ctr, PhpException> {
         Sm4Ctr::from_hex(key_hex, iv_hex)
@@ -50,23 +51,25 @@ impl Sm4 {
         data: PhpBytes,
         parsed: Sm4CryptoOptions,
     ) -> Result<PhpBytes, PhpException> {
-        let wire = parsed.wire;
-        // IV from Sm4::nonce / generateIv is always hex; only ciphertext uses `wire`.
-        let mut iv_bytes = decode_iv_hex(&iv)?;
-        let Sm4CryptoOptions {
-            mode,
-            aad,
-            allow_insecure_ecb,
-            wire: _,
-        } = parsed;
-        let opts = Sm4Options {
-            mode,
-            allow_insecure_ecb,
-        };
-        let ct =
-            sm4::encrypt(key, &iv_bytes, data.as_slice(), opts, aad.as_bytes()).map_err(map_err)?;
-        sm4::zeroize_iv(&mut iv_bytes);
-        Ok(encode_wire(&ct, wire))
+        guard(|| {
+            let wire = parsed.wire;
+            // IV from Sm4::nonce / generateIv is always hex; only ciphertext uses `wire`.
+            let mut iv_bytes = decode_iv_hex(&iv)?;
+            let Sm4CryptoOptions {
+                mode,
+                aad,
+                allow_insecure_ecb,
+                wire: _,
+            } = parsed;
+            let opts = Sm4Options {
+                mode,
+                allow_insecure_ecb,
+            };
+            let ct = sm4::encrypt(key, &iv_bytes, data.as_slice(), opts, aad.as_bytes())
+                .map_err(map_err)?;
+            sm4::zeroize_iv(&mut iv_bytes);
+            Ok(encode_wire(&ct, wire))
+        })
     }
 
     pub(crate) fn decrypt_with_key_opts(
@@ -75,22 +78,33 @@ impl Sm4 {
         data: PhpBytes,
         parsed: Sm4CryptoOptions,
     ) -> Result<PhpBytes, PhpException> {
-        let wire = parsed.wire;
-        let mut iv_bytes = decode_iv_hex(&iv)?;
-        let ct = decode_wire(data.as_slice(), wire).map_err(map_err)?;
-        let Sm4CryptoOptions {
-            mode,
-            aad,
-            allow_insecure_ecb,
-            wire: _,
-        } = parsed;
-        let opts = Sm4Options {
-            mode,
-            allow_insecure_ecb,
-        };
-        let pt = sm4::decrypt(key, &iv_bytes, &ct, opts, aad.as_bytes()).map_err(map_err)?;
-        sm4::zeroize_iv(&mut iv_bytes);
-        Ok(PhpBytes(pt))
+        guard(|| {
+            let wire = parsed.wire;
+            let mut iv_bytes = decode_iv_hex(&iv)?;
+            let ct = decode_wire(data.as_slice(), wire).map_err(map_err)?;
+            let Sm4CryptoOptions {
+                mode,
+                aad,
+                allow_insecure_ecb,
+                wire: _,
+            } = parsed;
+            let opts = Sm4Options {
+                mode,
+                allow_insecure_ecb,
+            };
+            // Blur Decode vs Auth (malformed vs tag fail) at the PHP boundary.
+            let pt =
+                sm4::decrypt(key, &iv_bytes, &ct, opts, aad.as_bytes()).map_err(|e| {
+                    match e.kind() {
+                        xhsm_core::error::ErrorKind::Decode | xhsm_core::error::ErrorKind::Auth => {
+                            map_err(xhsm_core::Error::auth("decrypt failed"))
+                        }
+                        _ => map_err(e),
+                    }
+                })?;
+            sm4::zeroize_iv(&mut iv_bytes);
+            Ok(PhpBytes(pt))
+        })
     }
 
     pub(crate) fn parse_opts(
@@ -133,8 +147,19 @@ impl Sm4Ctr {
     }
 
     /// XOR keystream over a binary chunk; returns binary.
-    pub fn update(&mut self, data: PhpBytes) -> PhpBytes {
-        PhpBytes(self.inner.update(data.as_slice()))
+    pub fn update(&mut self, data: PhpBytes) -> Result<PhpBytes, PhpException> {
+        guard(|| Ok(PhpBytes(self.inner.update(data.as_slice()))))
+    }
+}
+
+impl Sm4Ctr {
+    pub(crate) fn from_core_key(key: &Sm4Key, iv_hex: &str) -> Result<Self, PhpException> {
+        guard(|| {
+            let mut iv = xhsm_core::codec::hex_decode(iv_hex).map_err(map_err)?;
+            let stream = CtrStream::new(key, &iv).map_err(map_err)?;
+            sm4::zeroize_iv(&mut iv);
+            Ok(Self { inner: stream })
+        })
     }
 }
 

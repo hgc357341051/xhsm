@@ -1,11 +1,10 @@
-# Interop notes (xhsm 1.0)
+# Interop notes (xhsm 1.2)
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
-Migration: [`migration-0.2.md`](./migration-0.2.md). Threat model: [`threat-model.md`](./threat-model.md).
+Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
+Threat model: [`threat-model.md`](./threat-model.md).
 
-**Client guide (小程序 / H5 / App / FastAdmin ↔ PHP API):** see Project doc  
-`docs/client-php-api-crypto.md` in the Agent Store (architecture, gaps, pitfalls).  
-This file stays the in-repo wire contract.
+**Binary-first; opaque keys; Sig×Wire; no Packagist framework SDKs.**
 
 ---
 
@@ -14,7 +13,7 @@ This file stays the in-repo wire contract.
 | Policy | Value |
 | --- | --- |
 | Floor | **PHP 8.1** |
-| CI | **8.1–8.4** (Linux PR matrix; Release artifacts same) |
+| CI | **8.1–8.4** (Linux PR matrix) |
 | 8.5+ | Welcome if it builds; not claimed until CI green |
 
 ---
@@ -24,59 +23,89 @@ This file stays the in-repo wire contract.
 | Kind | Rule |
 | --- | --- |
 | Business data (plaintext, sign input, AAD) | PHP **binary** string |
-| Keys / IV | **hex** |
-| Ciphertext / signature / digest return | hex (or Base64 per `Format`) |
+| Keys / IV / nonce | **hex** (from `import` / `nonce` / `generateIv`) |
+| Signature / ciphertext return | per options `wire` (default **HEX**; also BASE64, BASE64URL, BINARY) |
+| SM3 digest return | **lowercase hex only** (no Wire option) |
 | Decrypt return | **always binary** |
 
-Do **not** `bin2hex` business data before `Sm2::encrypt` / `Sm3::hash`.
+Do **not** `bin2hex` business data before encrypt / hash / sign.
 
 ---
 
-## SM2 wire
+## Sig × Wire matrix (SM2 signatures)
 
-| Item | xhsm 0.2 |
-| --- | --- |
-| C1 | **64 bytes** `X\|\|Y`, **no** `04` prefix |
-| Default order | `C1C3C2` (also `C1C2C3`, `ASN1`) |
-| Signature options | `sig` = `DER`\|`RAW`, `wire` = `HEX`\|`BASE64` (legacy combined `fmt` still accepted) |
-| JS verify format | `der-hex` / `raw-hex` / `der-base64` / `raw-base64` |
-| Default user id | `1234567812345678` (options key `userId`) |
-| Signature **s** policy | Sign **and** verify default **low-s**; pass `policy => PERMISSIVE` for legacy high-s peers |
-| Public key | Uncompressed `04\|\|X\|\|Y` hex; **compressed rejected** |
-| Empty plaintext | Allowed |
-| Integrity | C3 checked → `Exception::ERR_AUTH` on tamper |
+| Sig \ Wire | HEX | BASE64 | BASE64URL | BINARY |
+| --- | --- | --- | --- | --- |
+| **DER** | PHP ✓ · JS ✓ · `_shared` default | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ |
+| **RAW** | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ |
 
-**Peer pitfall:** GmSSL / many JS stacks use **65-byte** C1 (`04\|\|X\|\|Y`). Lock a vector before SM2-PKE cross-impl.
+PHP options: `sig` + `wire`, or legacy combined `fmt` / `format` (`DER_HEX`, …).  
+JS (`xhsm-verify`): prefer `{ sig, wire }`; legacy `format: 'der-hex'|…` still OK.  
+Default **LowS** on sign **and** verify (PHP + JS); use `policy => PERMISSIVE` for legacy high-s peers.
 
 ### Format map (old Scenario / Signature)
 
 | Old | PHP options | JS (`xhsm-verify`) |
 | --- | --- | --- |
-| s2 / Finance / Government | `sig=DER, wire=HEX` | `der-hex` |
+| s2 / Finance / Government | `sig=DER, wire=HEX` | `der-hex` or `{sig:'DER',wire:'HEX'}` |
 | s3 / Payment / Uniapp | `sig=RAW, wire=HEX` | `raw-hex` |
 | s4 / MiniProgram | `sig=DER, wire=BASE64` | `der-base64` |
 | Web | `sig=RAW, wire=BASE64` | `raw-base64` |
 
 ---
 
+## SM2-PKE
+
+| Item | xhsm 1.2 |
+| --- | --- |
+| C1 | **64 bytes** `X\|\|Y`, **no** `04` prefix |
+| Default order | `C1C3C2` (also `C1C2C3`, `ASN1`) |
+| Ciphertext `wire` | HEX (default) / BASE64 / BASE64URL / BINARY |
+| Public key | Uncompressed `04\|\|X\|\|Y` hex; **compressed rejected** |
+| Empty plaintext | Allowed |
+| Integrity | C3 checked → `Exception::ERR_AUTH` on tamper |
+| Decrypt errors | PHP binding blurs malformed vs auth → `ERR_AUTH` |
+
+**Peer pitfall:** GmSSL / Tongsuo / many JS stacks use **65-byte** C1 (`04\|\|X\|\|Y`).  
+Conversion: strip leading `04` before xhsm decrypt; prepend `04` when encrypting *to* those peers.  
+**Do not claim** sm-crypto / GmSSL PKE interop until a checked-in cross-impl vector exists.
+
+---
+
 ## SM3
 
-- Input = raw business bytes; output = lowercase hex.  
+- Input = raw business bytes; output = lowercase hex (64 chars).  
+- No Wire option for digests.  
 - Never hash the hex *string* of the payload unless that is the explicit contract.
 
 ---
 
 ## SM4
 
-| Item | Rule |
-| --- | --- |
-| GCM | 12-byte nonce; wire = `CT \|\| 16-byte Tag` |
-| CBC / CTR | 16-byte IV |
-| ECB | Requires `allowInsecureEcb=true` — avoid for API traffic |
-| IV | `Sm4::generateIv($mode)`; **never reuse** GCM/CTR nonces |
-| Auth fail | `ERR_AUTH` |
+| Mode | Nonce/IV | Notes |
+| --- | --- | --- |
+| **GCM** (default) | 12-byte nonce (hex from `nonce`) | Wire = `CT \|\| 16-byte Tag`; ciphertext `wire` optional |
+| **CBC** | 16-byte IV | Padding failures blurred |
+| **CTR** | 16-byte IV | + `Sm4Ctr` / `Sm4Key::ctrStream` for large bodies |
+| **ECB** | — | Requires `allowInsecureEcb=true`; avoid for API traffic |
 
-**Recommended API field crypto:** SM4-GCM with `{ iv, ct }` hex in JSON over HTTPS.
+**Never reuse** GCM/CTR nonces. Recommended API field crypto: SM4-GCM `{ iv, ct }` hex over HTTPS.
+
+---
+
+## Native PHP / peer matrix
+
+| Stack | SM2 / SM3 / SM4 | Wire vs xhsm | Status |
+| --- | --- | --- | --- |
+| **Stock PHP `openssl` / `sodium`** | **No** SM* on common distro builds | N/A | Use for TLS/RSA/AES only |
+| **Tongsuo / GmSSL-linked PHP** | Possible with custom builds | Often 65B C1 + `04`; ASN.1 habits differ | Peer only after vector lock |
+| **GmSSL CLI / libgmssl** | Yes | Same C1 pitfall | No bridge example in-repo |
+| **PECL / ext-sm\*** | Varies | Unstandardized | Treat formats as untrusted |
+| **pure-PHP SM libs** | Slow; format drift | Often hex + C1-with-04 | Vector-lock required |
+| **`sm-crypto` / miniprogram** | Yes | RAW hex default; DER via `der:true`; PKE often `04` | Verify via `xhsm-verify`; encrypt **not** wrapped |
+| **xhsm (this repo)** | Pure Rust extension | Canonical Sig×Wire; C1 64B | Reference |
+
+xhsm does **not** link libssl for 国密.
 
 ---
 
@@ -86,35 +115,29 @@ Do **not** `bin2hex` business data before `Sm2::encrypt` / `Sm3::hash`.
 | --- | --- |
 | SM2 **verify** (H5 / Node) | `js/xhsm-verify` + `sm-crypto` |
 | SM2 **verify** (WeChat mini program) | `xhsm-verify/miniprogram` + `miniprogram-sm-crypto` |
-| **Encrypt / decrypt** | **Not** in `xhsm-verify` — use `sm-crypto*` and align wire with this doc |
+| **Encrypt / decrypt** | **Not** in `xhsm-verify` — use `sm-crypto*` + SM2-PKE checklist above |
 
 ---
 
-## vs openssl / sodium / ext-sm\* / pure PHP
+## Frameworks / long-lived workers
 
-| Stack | Role vs xhsm |
+No official Laravel / Symfony / Yii / Hyperf / webman / ThinkPHP / FastAdmin / Octane / Swoole Composer SDK.
+
+| Example | Role |
 | --- | --- |
-| openssl / sodium | TLS / classical crypto — **not** SM2/SM3/SM4 by default |
-| ext-sm\* / GmSSL / pure PHP | Possible peers — **wire often differs** (C1 prefix, Format) |
-| xhsm | Pure-Rust PHP extension; no runtime libssl for 国密 |
+| `examples/_shared/XhsmCrypto.php` | Opaque-handle bootstrap; DER×HEX sign/verify; fingerprint cache (not hex-keyed) |
+| `examples/{laravel,yii,thinkphp,webman,hyperf,plain-php}/` | `require` `_shared` |
+| `examples/symfony/` | DI-shaped signer; import hex once at construct |
+| `examples/fastadmin/` | Named **Profile**s (`alg`), SM4-GCM body, multi Sig×Wire, SM2-PKE field |
 
-Lock vectors before claiming interop with any peer.
-
----
-
-## Frameworks / FastAdmin
-
-No official Laravel / Symfony / Yii / Hyperf / **webman** / ThinkPHP / **FastAdmin** Composer SDK.
-
-- Copy `examples/*/` thin helpers; call `Xhsm\*` directly.  
-- **FastAdmin** (ThinkPHP5-based): see **`examples/fastadmin/`** — `application/extra/xhsm.php` (or per-addon extra) with **named profiles** (`format` / `mode` / `key_env`). Modules select a profile by name. **Do not** revive Scenario / Signature::register.  
-- Long-lived workers (Hyperf, webman, Octane): no process-global crypto registry (0.2 already removed `Signature::register`); SM9 stays feature-off.
+**Worker rules (Hyperf / webman / Octane / Swoole):** no process-global crypto registry; static handle caches OK for fixed keys; do not key caches by hex material; SM9 feature-off; rotate keys ⇒ new handle / restart worker.
 
 ---
 
-## Recommended client↔API shape (summary)
+## Vector lock policy
 
-1. HTTPS for transport.  
-2. Sensitive JSON fields: **SM4-GCM** (`generateIv` + encrypt; client mirrors).  
-3. Optional integrity/authorship: **SM2 sign/verify** with one shared `Format` + `userId`.  
-4. Prefer SM2 for **signatures**, not as the primary PKE channel, until C1 prefix interop is proven.
+Interop is **claimed only** with committed KAT / cross-lang vectors.
+
+| Exists today | Missing |
+| --- | --- |
+| Core SM4-GCM KATs; SM2 LowS unit tests; PHP smoke; `xhsm-verify` signature vectors | GmSSL / Tongsuo PKE; sm-crypto encrypt roundtrip; PECL peers |

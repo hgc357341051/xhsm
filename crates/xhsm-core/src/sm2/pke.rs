@@ -4,6 +4,7 @@ use libsm::sm2::ecc::EccCtx;
 use num_bigint::BigUint;
 use num_traits::One;
 use subtle::ConstantTimeEq;
+use zeroize::Zeroize;
 
 use super::keygen::{load_pk, load_sk};
 use crate::error::{Error, Result};
@@ -49,8 +50,10 @@ pub fn encrypt(pk: &Sm2PublicKey, plaintext: &[u8], mode: Sm2CipherMode) -> Resu
         let mut z = Vec::with_capacity(64);
         z.extend_from_slice(&x2_bytes);
         z.extend_from_slice(&y2_bytes);
-        let t = kdf(&z, plaintext.len());
+        let mut t = kdf(&z, plaintext.len());
         if !t.is_empty() && t.iter().all(|&b| b == 0) {
+            z.zeroize();
+            t.zeroize();
             continue;
         }
 
@@ -58,12 +61,15 @@ pub fn encrypt(pk: &Sm2PublicKey, plaintext: &[u8], mode: Sm2CipherMode) -> Resu
         for (b, kbyte) in c2.iter_mut().zip(t.iter()) {
             *b ^= *kbyte;
         }
+        t.zeroize();
+        z.zeroize();
 
         let mut c3_input = Vec::with_capacity(64 + plaintext.len());
         c3_input.extend_from_slice(&x2_bytes);
         c3_input.extend_from_slice(plaintext);
         c3_input.extend_from_slice(&y2_bytes);
         let c3 = sm3::hash(&c3_input);
+        c3_input.zeroize();
 
         let c1_full = curve
             .point_to_bytes(&c1_point, false)
@@ -109,8 +115,10 @@ pub fn decrypt(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Re
     let mut z = Vec::with_capacity(64);
     z.extend_from_slice(&x2_bytes);
     z.extend_from_slice(&y2_bytes);
-    let t = kdf(&z, c2.len());
+    let mut t = kdf(&z, c2.len());
     if !t.is_empty() && t.iter().all(|&b| b == 0) {
+        z.zeroize();
+        t.zeroize();
         return Err(Error::auth("SM2 decrypt failed"));
     }
 
@@ -119,13 +127,17 @@ pub fn decrypt(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Re
     for (b, kbyte) in plain.iter_mut().zip(t.iter()) {
         *b ^= *kbyte;
     }
+    t.zeroize();
+    z.zeroize();
 
     let mut c3_input = Vec::with_capacity(64 + plain.len());
     c3_input.extend_from_slice(&x2_bytes);
     c3_input.extend_from_slice(&plain);
     c3_input.extend_from_slice(&y2_bytes);
     let expected = sm3::hash(&c3_input);
+    c3_input.zeroize();
     if !bool::from(expected.as_slice().ct_eq(c3)) {
+        plain.zeroize();
         return Err(Error::auth("SM2 decrypt failed"));
     }
     Ok(plain)

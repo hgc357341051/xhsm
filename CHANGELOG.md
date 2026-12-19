@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.2.1 — Hardening audit fixes (FFI, LowS, oracles, interop)
+
+Post-1.2.0 security/bug audit (XHS-16). No R14/R16 features.
+
+### Fixed
+
+- FFI `guard` on SM2/SM4 crypto hot paths (sign/verify/encrypt/decrypt/CTR update)
+- JS `xhsm-verify` **real** LowS: parse DER/RAW `s` and reject `s > n/2` (default policy)
+- PHP decrypt oracle blur: SM2-PKE / SM4 map Decode+Auth → `ERR_AUTH` at binding
+- Options accept `format` (alias of `fmt`) and `user_id` (alias of `userId`)
+- Profile rejects wrong-typed known keys (`ProfileValue::Other`)
+- SM2-PKE zeroize of KDF / candidate plaintext on auth-fail paths
+- examples `_shared` no longer caches handles keyed by hex material
+- FastAdmin helper reads `alg` (and legacy `kind`); was broken after 1.2 profile rename
+- `Sm4Key::ctrStream` / `Sm4Key::toHex`; CI clippy `-p xhsm` on PR; smoke LowS-adjacent + debugInfo
+
+### Docs
+
+- `docs/interop.md` refreshed for 1.2 wire matrix, native PHP / GmSSL peers, frameworks
+
 ## 1.2.0 — Split SM2, export gate, Profile harden, JS Sig×Wire
 
 Implements design-v1.1 R7–R13 + R15 (R14 backend features deferred; R16 SM9 skipped).
