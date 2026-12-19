@@ -125,10 +125,11 @@ impl Sm2Engine for RustCryptoSm2Engine {
         let dk = DecryptingKey::new_with_mode(secret.to_nonzero_scalar(), rc_mode);
 
         // Match libsm public decrypt: blur Decode/Auth/format oracles on the way out.
-        // ASN.1 parse failures must go through blur too (no `?` before map_err).
+        // ASN.1: fixed-C1 only (libsm 1.2.4) — never re-enter GmSSL dual-try on packed wire.
         let result = match mode {
-            Sm2CipherMode::Asn1 => asn1_to_xhsm_c1c3c2(ct)
-                .and_then(|packed| decrypt_xhsm(&dk, &packed, Sm2CipherMode::C1C3C2)),
+            Sm2CipherMode::Asn1 => {
+                asn1_to_xhsm_c1c3c2(ct).and_then(|packed| try_decrypt_once(&dk, &packed))
+            }
             Sm2CipherMode::C1C3C2 | Sm2CipherMode::C1C2C3 => decrypt_xhsm(&dk, ct, mode),
         };
         result.map_err(Error::blur_decrypt)
@@ -373,5 +374,47 @@ mod tests {
             .decrypt_with_opts(&kp.private_key, &[0u8; 8], Sm2CipherMode::Asn1)
             .unwrap_err();
         assert_eq!(asn1.kind(), crate::ErrorKind::Auth);
+    }
+
+    #[test]
+    fn rustcrypto_asn1_decrypt_no_gmssl_dual_try() {
+        // Mirror libsm `asn1_decrypt_does_not_reenter_gmssl_dual_try`: when packed
+        // C1 starts with 0x04, ASN.1 path must still use fixed-C1 only.
+        use num_bigint::BigUint;
+        let eng = RustCryptoSm2Engine;
+        let mut found = false;
+        for _ in 0..256 {
+            let kp = eng.generate_keypair().unwrap();
+            let ct = eng
+                .encrypt_with_opts(&kp.public_key, b"x", Sm2EncryptOpts::default())
+                .unwrap();
+            if ct.first() != Some(&0x04) || ct.len() <= C1_LEN + C3_LEN {
+                continue;
+            }
+            found = true;
+            let x = BigUint::from_bytes_be(&ct[..32]);
+            let y = BigUint::from_bytes_be(&ct[32..64]);
+            let asn1 = yasna::construct_der(|w| {
+                w.write_sequence(|w| {
+                    w.next().write_biguint(&x);
+                    w.next().write_biguint(&y);
+                    w.next().write_bytes(&ct[64..96]);
+                    w.next().write_bytes(&ct[96..]);
+                });
+            });
+            assert_eq!(
+                eng.decrypt_with_opts(&kp.private_key, &asn1, Sm2CipherMode::Asn1)
+                    .unwrap(),
+                b"x"
+            );
+            let mut bad = asn1;
+            *bad.last_mut().unwrap() ^= 1;
+            let err = eng
+                .decrypt_with_opts(&kp.private_key, &bad, Sm2CipherMode::Asn1)
+                .unwrap_err();
+            assert_eq!(err.kind(), crate::ErrorKind::Auth);
+            break;
+        }
+        assert!(found, "need sample with packed X[0]==0x04");
     }
 }

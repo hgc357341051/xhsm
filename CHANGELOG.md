@@ -7,6 +7,7 @@ Residual vulns/bugs after R14 backends + R16 SM9. Breaking only if callers relie
 ### Security / correctness
 - **SM9 decrypt ErrorKind blur:** short CT / off-curve C1 / MAC fail → single `Auth` (was `InvalidParam` / `InvalidKey` / `Auth` oracle); empty id + bad user key stay precise
 - **RustCrypto SM2 engine decrypt blur:** short / ASN.1 parse / Auth → `Auth` (parity with libsm free-function path)
+- **RustCrypto ASN.1 decrypt:** fixed-C1 only — no GmSSL dual-try on packed wire (libsm 1.2.4 parity)
 - **SM9 Profile:** reject empty `msk_env`/`mpk_env`/`usk_env` when set; disagreeing `id`/`identity` → `InvalidParam`
 - **PHP SM9 `toHex`:** HEX deny checked **before** `E_USER_DEPRECATED` (`allow_hex_keys=0` parity with SM2 handles)
 - **SM4-ECB:** Cargo feature `ecb` no longer bypasses `allow_insecure_ecb` (explicit opt-in always)
