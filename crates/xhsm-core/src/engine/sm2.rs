@@ -2,10 +2,8 @@
 
 use crate::format::{SigEncoding, Sm2CipherMode, Sm2SigPolicy};
 use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
-use crate::sm2::{self, KeyPair};
+use crate::sm2::{self, KeyPair, Sm2EncryptOpts, Sm2SignOpts};
 use crate::Result;
-
-use super::opts::{Sm2EncryptOpts, Sm2SignOpts};
 
 pub trait Sm2Engine {
     fn generate_keypair(&self) -> Result<KeyPair>;
@@ -139,10 +137,7 @@ impl Sm2Engine for DefaultSm2Engine {
         data: &[u8],
         opts: Sm2SignOpts<'_>,
     ) -> Result<Vec<u8>> {
-        if opts.user_id.is_empty() {
-            return Err(crate::Error::invalid_param("SM2 user id must be non-empty"));
-        }
-        sm2::sign_with_id_and_policy(sk, data, opts.user_id, opts.encoding, opts.policy)
+        sm2::sign_with_opts(sk, data, opts)
     }
 
     fn verify_with_opts(
@@ -152,17 +147,7 @@ impl Sm2Engine for DefaultSm2Engine {
         signature: &[u8],
         opts: Sm2SignOpts<'_>,
     ) -> Result<bool> {
-        if opts.user_id.is_empty() {
-            return Err(crate::Error::invalid_param("SM2 user id must be non-empty"));
-        }
-        sm2::verify_with_id_and_policy(
-            pk,
-            data,
-            signature,
-            opts.user_id,
-            opts.encoding,
-            opts.policy,
-        )
+        sm2::verify_with_opts(pk, data, signature, opts)
     }
 
     fn encrypt_with_opts(
@@ -171,12 +156,7 @@ impl Sm2Engine for DefaultSm2Engine {
         data: &[u8],
         opts: Sm2EncryptOpts,
     ) -> Result<Vec<u8>> {
-        let ct = sm2::encrypt(pk, data, opts.mode)?;
-        if opts.uncompressed_c1_prefix {
-            sm2::with_uncompressed_c1_prefix(&ct, opts.mode)
-        } else {
-            Ok(ct)
-        }
+        sm2::encrypt_with_opts(pk, data, opts)
     }
 
     fn decrypt_with_opts(
@@ -185,7 +165,7 @@ impl Sm2Engine for DefaultSm2Engine {
         ct: &[u8],
         mode: Sm2CipherMode,
     ) -> Result<Vec<u8>> {
-        sm2::decrypt_auto(sk, ct, mode)
+        sm2::decrypt(sk, ct, mode)
     }
 
     fn verify_many(
@@ -194,10 +174,7 @@ impl Sm2Engine for DefaultSm2Engine {
         items: &[(&[u8], &[u8])],
         opts: Sm2SignOpts<'_>,
     ) -> Result<Vec<bool>> {
-        if opts.user_id.is_empty() {
-            return Err(crate::Error::invalid_param("SM2 user id must be non-empty"));
-        }
-        sm2::verify_many_with_id(pk, items, opts.user_id, opts.encoding, opts.policy)
+        sm2::verify_many_with_opts(pk, items, opts)
     }
 
     fn sign_many(
@@ -206,9 +183,6 @@ impl Sm2Engine for DefaultSm2Engine {
         messages: &[&[u8]],
         opts: Sm2SignOpts<'_>,
     ) -> Result<Vec<Vec<u8>>> {
-        if opts.user_id.is_empty() {
-            return Err(crate::Error::invalid_param("SM2 user id must be non-empty"));
-        }
-        sm2::sign_many_with_id(sk, messages, opts.user_id, opts.encoding, opts.policy)
+        sm2::sign_many_with_opts(sk, messages, opts)
     }
 }

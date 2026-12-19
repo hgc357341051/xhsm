@@ -1,7 +1,10 @@
-//! Pure Rust SM2 / SM3 / SM4 primitives for xhsm 1.3.
+//! Pure Rust SM2 / SM3 / SM4 primitives for xhsm 1.4.
 //!
 //! No PHP / `ext-php-rs` dependency. Binary-first: APIs take and return bytes;
 //! hex/base64/base64url live in [`codec`]. SM9 is feature-gated and disabled by default.
+//!
+//! SM2 sign/verify are **opts-first** ([`sm2::sign_with_opts`]); Engine + free functions
+//! share [`sm2::Sm2SignOpts`] / [`sm2::Sm2EncryptOpts`].
 //!
 //! # Crypto backends (R14)
 //!
@@ -34,3 +37,4 @@ pub use format::{
 };
 pub use keys::{Sm2PrivateKey, Sm2PublicKey, Sm4Key};
 pub use profile::{validate as validate_profile, Profile, ProfileValue};
+pub use sm2::{Sm2EncryptOpts, Sm2SignOpts};

@@ -88,6 +88,9 @@ impl Sm2Engine for RustCryptoSm2Engine {
         data: &[u8],
         opts: Sm2EncryptOpts,
     ) -> Result<Vec<u8>> {
+        if data.len() > crate::sm2::MAX_PLAINTEXT {
+            return Err(Error::invalid_param("SM2 plaintext exceeds MAX_PLAINTEXT"));
+        }
         let public = load_public(pk)?;
         let mode = to_rc_mode(opts.mode)?;
         let ek = EncryptingKey::new_with_mode(public, mode);
@@ -120,6 +123,9 @@ impl Sm2Engine for RustCryptoSm2Engine {
         ct: &[u8],
         mode: Sm2CipherMode,
     ) -> Result<Vec<u8>> {
+        if ct.len() > crate::sm2::MAX_CIPHERTEXT {
+            return Err(Error::auth("decrypt failed"));
+        }
         let secret = load_secret(sk)?;
         let rc_mode = to_rc_mode(mode)?;
         let dk = DecryptingKey::new_with_mode(secret.to_nonzero_scalar(), rc_mode);

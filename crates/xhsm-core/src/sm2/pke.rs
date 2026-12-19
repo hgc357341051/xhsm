@@ -7,6 +7,7 @@ use subtle::ConstantTimeEq;
 use zeroize::Zeroize;
 
 use super::keygen::{load_pk, load_sk};
+use super::opts::Sm2EncryptOpts;
 use crate::error::{Error, ErrorKind, Result};
 use crate::format::Sm2CipherMode;
 use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
@@ -16,11 +17,46 @@ pub(crate) const C1_LEN: usize = 64;
 pub(crate) const C3_LEN: usize = 32;
 pub(crate) const MIN_CIPHER_LEN: usize = C1_LEN + C3_LEN;
 
+/// Max plaintext / C2 length for SM2-PKE (DoS bound; asymmetric encrypt of huge
+/// bodies is already a misuse). Checked before KDF / large allocs.
+pub const MAX_PLAINTEXT: usize = 1 << 20; // 1 MiB
+
+/// Max ciphertext length (prefix + C1 + C3 + C2, or ASN.1 overhead).
+pub const MAX_CIPHERTEXT: usize = MAX_PLAINTEXT + MIN_CIPHER_LEN + 128;
+
 /// SM2-PKE encrypt. Ciphertext wire:
 /// - `C1C3C2` (default): C1(64) || C3(32) || C2(n) — C1 has **no** `04` prefix
 /// - `C1C2C3`: C1(64) || C2(n) || C3(32)
 /// - `Asn1`: DER SEQUENCE { x, y, hash, cipher }
 pub fn encrypt(pk: &Sm2PublicKey, plaintext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
+    encrypt_with_opts(
+        pk,
+        plaintext,
+        Sm2EncryptOpts {
+            mode,
+            uncompressed_c1_prefix: false,
+        },
+    )
+}
+
+/// Encrypt with [`Sm2EncryptOpts`] (optional GmSSL-style C1 `0x04` prefix).
+pub fn encrypt_with_opts(
+    pk: &Sm2PublicKey,
+    plaintext: &[u8],
+    opts: Sm2EncryptOpts,
+) -> Result<Vec<u8>> {
+    if plaintext.len() > MAX_PLAINTEXT {
+        return Err(Error::invalid_param("SM2 plaintext exceeds MAX_PLAINTEXT"));
+    }
+    let ct = encrypt_inner(pk, plaintext, opts.mode)?;
+    if opts.uncompressed_c1_prefix {
+        with_uncompressed_c1_prefix(&ct, opts.mode)
+    } else {
+        Ok(ct)
+    }
+}
+
+fn encrypt_inner(pk: &Sm2PublicKey, plaintext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
     let curve = EccCtx::new();
     let point = load_pk(pk)?;
 
@@ -90,10 +126,27 @@ pub fn encrypt(pk: &Sm2PublicKey, plaintext: &[u8], mode: Sm2CipherMode) -> Resu
 
 /// SM2-PKE decrypt with C3 integrity check and leading-zero-preserving XOR.
 ///
-/// Accepts canonical **64-byte** C1 (`X||Y`) and GmSSL/Tongsuo-style **65-byte**
-/// C1 (`04||X||Y`). When the ciphertext starts with `0x04` and is long enough,
-/// a failed canonical attempt is retried after stripping the prefix (dual-try).
+/// Routes **all** modes including [`Sm2CipherMode::Asn1`]. Accepts canonical
+/// **64-byte** C1 (`X||Y`) and GmSSL/Tongsuo-style **65-byte** C1 (`04||X||Y`)
+/// on C1C3C2 / C1C2C3 (dual-try). Oversize CT / C2 is rejected before KDF.
 pub fn decrypt(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
+    match mode {
+        Sm2CipherMode::Asn1 => decrypt_asn1(sk, ciphertext),
+        Sm2CipherMode::C1C3C2 | Sm2CipherMode::C1C2C3 => decrypt_fixed_modes(sk, ciphertext, mode),
+    }
+}
+
+/// Alias of [`decrypt`] (Asn1 is routed). Prefer [`decrypt`].
+#[deprecated(note = "use sm2::decrypt; Asn1 is routed since 1.4.0")]
+pub fn decrypt_auto(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
+    decrypt(sk, ciphertext, mode)
+}
+
+fn decrypt_fixed_modes(
+    sk: &Sm2PrivateKey,
+    ciphertext: &[u8],
+    mode: Sm2CipherMode,
+) -> Result<Vec<u8>> {
     // Dual-try sees precise Decode/Auth from fixed_c1; blur only on the way out.
     let result = match decrypt_fixed_c1(sk, ciphertext, mode) {
         Ok(pt) => Ok(pt),
@@ -119,7 +172,13 @@ fn may_retry_gmssl_c1_prefix(ciphertext: &[u8], mode: Sm2CipherMode, err: &Error
 }
 
 fn decrypt_fixed_c1(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
+    if ciphertext.len() > MAX_CIPHERTEXT {
+        return Err(Error::decode("SM2 ciphertext too long"));
+    }
     let (c1, c3, c2) = split_cipher(ciphertext, mode)?;
+    if c2.len() > MAX_PLAINTEXT {
+        return Err(Error::decode("SM2 ciphertext C2 too long"));
+    }
     let curve = EccCtx::new();
     let sk_n = load_sk(sk)?;
 
@@ -263,6 +322,9 @@ fn decrypt_asn1(sk: &Sm2PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>> {
 }
 
 fn decrypt_asn1_inner(sk: &Sm2PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>> {
+    if ciphertext.len() > MAX_CIPHERTEXT {
+        return Err(Error::decode("SM2 ciphertext too long"));
+    }
     let (x, y, c3, c2) = yasna::parse_der(ciphertext, |reader| {
         reader.read_sequence(|reader| {
             let x = reader.next().read_biguint()?;
@@ -276,6 +338,9 @@ fn decrypt_asn1_inner(sk: &Sm2PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>> 
 
     if c3.len() != C3_LEN {
         return Err(Error::decode("invalid SM2 ASN.1 C3 length"));
+    }
+    if c2.len() > MAX_PLAINTEXT {
+        return Err(Error::decode("SM2 ciphertext C2 too long"));
     }
     let mut c1 = vec![0u8; 64];
     let xb = x.to_bytes_be();
@@ -292,14 +357,6 @@ fn decrypt_asn1_inner(sk: &Sm2PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>> 
     packed.extend_from_slice(&c2);
     // Fixed C1 only — do not re-enter GmSSL dual-try on reconstructed wire.
     decrypt_fixed_c1(sk, &packed, Sm2CipherMode::C1C3C2)
-}
-
-/// Public decrypt entry that routes ASN.1 safely (no upstream unwrap panic).
-pub fn decrypt_auto(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
-    match mode {
-        Sm2CipherMode::Asn1 => decrypt_asn1(sk, ciphertext),
-        other => decrypt(sk, ciphertext, other),
-    }
 }
 
 /// GM/T KDF based on SM3. `klen == 0` returns empty (no phantom 32 bytes).

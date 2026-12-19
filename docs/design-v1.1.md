@@ -1,6 +1,6 @@
 # xhsm design v1.1 — deeper redesign after 1.0.0
 
-> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14) + **1.3.1** (R16 SM9) + **1.3.2** (deep-dig) + **1.3.3** (GCM stream / batch / ergonomics).  
+> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14) + **1.3.1** (R16 SM9) + **1.3.2** (deep-dig) + **1.3.3** (GCM stream / batch / ergonomics) + **1.4.0** (opts-first SM2 / PKE caps / Engine bridge).  
 > **Baseline:** PHP **1.0.0** on `main` (PR #12) implements design-v1 D1–D5 / Phase C.  
 > **Constraints:** Binary-first; no Scenario revival; no fake anti-RE; opaque keys; KATs stay green.
 
@@ -113,3 +113,4 @@ Full table lands in CHANGELOG / a short `migration-v1.1` note with the impl PR.
 - PHP / Binary / Wire / SigPolicy contracts unchanged; production path stays libsm unless an app injects the RustCrypto engine.
 - `engine-rustcrypto` needs a recent rustc (elliptic-curve 0.14 / MSRV ~1.87+). CI runs both feature sets on `stable`.
 - Engine traits expose `Sm2SignOpts` / `Sm2EncryptOpts` (user id, LowS, optional C1 `0x04` prefix).
+- **1.4.0:** option bags live in `sm2` (engine re-exports); free functions are opts-first; PHP bridge calls `DefaultSm2Engine`; PKE/SM9 size caps (1 MiB).

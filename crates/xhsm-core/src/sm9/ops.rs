@@ -110,11 +110,19 @@ pub fn verify(
     }
 }
 
+/// Max plaintext / C2 for SM9-PKE (same DoS bound as SM2-PKE).
+pub const MAX_PLAINTEXT: usize = 1 << 20; // 1 MiB
+/// Max ciphertext (C1 128 + C3 32 + C2 + slack).
+pub const MAX_CIPHERTEXT: usize = MAX_PLAINTEXT + 128 + 32 + 64;
+
 /// Encrypt `plaintext` to identity `id` under encryption master public key.
 ///
 /// Ciphertext layout: `C1(128) || C3(32) || C2(*)`.
 pub fn encrypt(master_pk: &Sm9EncMasterPublicKey, id: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
     require_nonempty_id(id)?;
+    if plaintext.len() > MAX_PLAINTEXT {
+        return Err(Error::invalid_param("SM9 plaintext exceeds MAX_PLAINTEXT"));
+    }
     let mpk = master_pk.to_libsmx()?;
     libsmx::sm9::sm9_encrypt(id, plaintext, &mpk, &mut OsRng).map_err(map_libsmx)
 }
@@ -126,6 +134,9 @@ pub fn encrypt(master_pk: &Sm9EncMasterPublicKey, id: &[u8], plaintext: &[u8]) -
 /// Empty `id` and unusable user key remain precise `InvalidParam` / `InvalidKey`.
 pub fn decrypt(user_sk: &Sm9UserEncPrivateKey, id: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>> {
     require_nonempty_id(id)?;
+    if ciphertext.len() > MAX_CIPHERTEXT {
+        return Err(Error::auth("decrypt failed"));
+    }
     let de = user_sk.to_libsmx()?;
     libsmx::sm9::sm9_decrypt(id, ciphertext, &de)
         .map_err(map_libsmx_decrypt)
