@@ -26,18 +26,18 @@ impl Sm4 {
     pub const MODE_CTR: &str = "CTR";
     pub const MODE_GCM: &str = "GCM";
 
-    /// Generate a random IV/nonce as hex for the given mode.
+    /// Generate a random IV/nonce as **raw binary** for the given mode (1.8.0+).
     #[php(name = "generateIv")]
-    pub fn generate_iv(mode: String) -> Result<String, PhpException> {
+    pub fn generate_iv(mode: String) -> Result<PhpBytes, PhpException> {
         guard(|| {
             let mode = Sm4Mode::parse(&mode).map_err(map_err)?;
             let iv = ENGINE.generate_iv(mode).map_err(map_err)?;
-            Ok(xhsm_core::codec::hex_encode(&iv))
+            Ok(PhpBytes(iv))
         })
     }
 
     /// Alias of generateIv (v1 naming).
-    pub fn nonce(mode: String) -> Result<String, PhpException> {
+    pub fn nonce(mode: String) -> Result<PhpBytes, PhpException> {
         Self::generate_iv(mode)
     }
 
@@ -59,14 +59,14 @@ fn emit_hex_stream_deprecated(msg: &str) {
 impl Sm4 {
     pub(crate) fn encrypt_with_key_opts(
         key: &Sm4Key,
-        iv: String,
+        iv: PhpBytes,
         data: PhpBytes,
         parsed: Sm4CryptoOptions,
     ) -> Result<PhpBytes, PhpException> {
         guard(|| {
             let wire = parsed.wire;
-            // IV from Sm4::nonce / generateIv is always hex; only ciphertext uses `wire`.
-            let mut iv_bytes = decode_iv_hex(&iv)?;
+            // IV is raw binary (from Sm4::nonce / generateIv); ciphertext uses `wire`.
+            let mut iv_bytes = iv.as_slice().to_vec();
             let Sm4CryptoOptions {
                 mode,
                 aad,
@@ -87,14 +87,14 @@ impl Sm4 {
 
     pub(crate) fn decrypt_with_key_opts(
         key: &Sm4Key,
-        iv: String,
+        iv: PhpBytes,
         data: PhpBytes,
         parsed: Sm4CryptoOptions,
     ) -> Result<PhpBytes, PhpException> {
         guard(|| {
             let wire = parsed.wire;
-            // Blur IV hex / length with wire+crypto so callers cannot oracle format.
-            let mut iv_bytes = decode_iv_hex_core(&iv).map_err(map_decrypt_err)?;
+            // Blur IV length with wire+crypto so callers cannot oracle format.
+            let mut iv_bytes = iv.as_slice().to_vec();
             let ct = decode_wire(data.as_slice(), wire).map_err(map_decrypt_err)?;
             let Sm4CryptoOptions {
                 mode,
@@ -170,11 +170,11 @@ impl Sm4Ctr {
 }
 
 impl Sm4Ctr {
-    pub(crate) fn from_core_key(key: &Sm4Key, iv_hex: &str) -> Result<Self, PhpException> {
+    pub(crate) fn from_core_key(key: &Sm4Key, iv: &[u8]) -> Result<Self, PhpException> {
         guard(|| {
-            let mut iv = xhsm_core::codec::hex_decode(iv_hex).map_err(map_err)?;
-            let stream = ENGINE.ctr_stream(key, &iv).map_err(map_err)?;
-            sm4::zeroize_iv(&mut iv);
+            let mut iv_bytes = iv.to_vec();
+            let stream = ENGINE.ctr_stream(key, &iv_bytes).map_err(map_err)?;
+            sm4::zeroize_iv(&mut iv_bytes);
             Ok(Self { inner: stream })
         })
     }
@@ -215,36 +215,22 @@ impl Sm4Gcm {
 }
 
 impl Sm4Gcm {
-    pub(crate) fn from_core_key(
-        key: &Sm4Key,
-        iv_hex: &str,
-        aad: &[u8],
-    ) -> Result<Self, PhpException> {
+    pub(crate) fn from_core_key(key: &Sm4Key, iv: &[u8], aad: &[u8]) -> Result<Self, PhpException> {
         guard(|| {
-            let mut iv = xhsm_core::codec::hex_decode(iv_hex).map_err(map_err)?;
-            if iv.len() != 12 {
-                sm4::zeroize_iv(&mut iv);
+            let mut iv_bytes = iv.to_vec();
+            if iv_bytes.len() != 12 {
+                sm4::zeroize_iv(&mut iv_bytes);
                 return Err(map_err(xhsm_core::Error::invalid_param(
                     "GCM nonce must be 12 bytes",
                 )));
             }
-            let stream = ENGINE.gcm_encrypt_stream(key, &iv, aad).map_err(map_err)?;
-            sm4::zeroize_iv(&mut iv);
+            let stream = ENGINE
+                .gcm_encrypt_stream(key, &iv_bytes, aad)
+                .map_err(map_err)?;
+            sm4::zeroize_iv(&mut iv_bytes);
             Ok(Self {
                 inner: Some(stream),
             })
         })
-    }
-}
-
-fn decode_iv_hex(iv: &str) -> Result<Vec<u8>, PhpException> {
-    decode_iv_hex_core(iv).map_err(map_err)
-}
-
-fn decode_iv_hex_core(iv: &str) -> Result<Vec<u8>, xhsm_core::Error> {
-    if iv.is_empty() {
-        Ok(Vec::new())
-    } else {
-        xhsm_core::codec::hex_decode(iv)
     }
 }

@@ -1,6 +1,6 @@
-# Interop notes (xhsm 1.7.0)
+# Interop notes (xhsm 1.8.0)
 
-Workspace **1.7.0**: `Format` removed; `sig`+`wire` only; SM4 AAD capped at **16 MiB** (streams **256 MiB**); `Sm2Engine` opts-first; PHP options reject legacy `fmt`/`format` **and unknown keys**; SM2 batch ≤ **10_000**; optional RC-only build without libsm.
+Workspace **1.8.0**: `Format` removed; `sig`+`wire` only; SM4 AAD capped at **16 MiB** (streams **256 MiB**); SM3 input ≤ **256 MiB**; SM2 messages ≤ **1 MiB**; `Sm2Engine` opts-first; PHP options reject legacy `fmt`/`format` **and unknown keys**; SM2 batch ≤ **10_000**; HEX keys denied by default; SM4 IV raw binary; optional RC-only build without libsm.
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
@@ -25,9 +25,9 @@ Threat model: [`threat-model.md`](./threat-model.md).
 | Kind | Rule |
 | --- | --- |
 | Business data (plaintext, sign input, AAD) | PHP **binary** string |
-| Keys | Prefer `Encoding::BINARY` import/export; HEX OK only while `xhsm.allow_hex_keys=1` (**default stays 1**; prod should set `0`) |
+| Keys | Prefer `Encoding::BINARY` import/export; HEX only when `xhsm.allow_hex_keys=1` (**default `0`** since 1.8.0) |
 | Hardened env keys | Store **Base64(raw key)** in `.env`, decode → `import('BINARY', …)`; or load raw from a secret file |
-| IV / nonce | **hex** (from `nonce` / `generateIv`) |
+| IV / nonce | **raw binary** (from `nonce` / `generateIv`; ≥1.8.0) |
 | Signature / ciphertext return | per options `wire` (default **HEX**; also BASE64, BASE64URL, BINARY) |
 | SM3 digest return | **lowercase hex only** (no Wire option) |
 | Decrypt return | **always binary** |
@@ -36,7 +36,7 @@ Threat model: [`threat-model.md`](./threat-model.md).
 
 Do **not** `bin2hex` business data before encrypt / hash / sign.
 
-**Prod `xhsm.allow_hex_keys=0`:** see [`migration-v1.1.md`](./migration-v1.1.md) one-shot HEX→BINARY / BASE64 recipe. Examples: `_shared` encoding arg, FastAdmin `key_encoding`, Symfony constructor `$encoding`.
+**Default `xhsm.allow_hex_keys=0`:** see [`migration-v1.1.md`](./migration-v1.1.md) HEX→BINARY / BASE64 recipe. Examples: `_shared` encoding arg, FastAdmin `key_encoding`, Symfony constructor `$encoding`.
 
 ---
 
@@ -96,7 +96,7 @@ Peer: `sm-crypto` **^0.5.0** (0.3.x has DSA forgery + weak-RNG advisories).
 
 | Mode | Nonce/IV | Notes |
 | --- | --- | --- |
-| **GCM** (default) | 12-byte nonce (hex from `nonce`) | Wire = `CT \|\| 16-byte Tag`; ciphertext `wire` optional; **encrypt stream** `Sm4Key::gcmEncryptStream` + `finalize()` tag (≥ 1.3.3; decrypt one-shot) |
+| **GCM** (default) | 12-byte raw nonce from `nonce` | Wire = `CT \|\| 16-byte Tag`; ciphertext `wire` optional; **encrypt stream** `Sm4Key::gcmEncryptStream` + `finalize()` tag (≥ 1.3.3; decrypt one-shot) |
 | **CBC** | 16-byte IV | Padding failures blurred |
 | **CTR** | 16-byte IV | + `Sm4Ctr` / `Sm4Key::ctrStream` for large bodies |
 | **ECB** | — | Requires `allowInsecureEcb=true`; avoid for API traffic |

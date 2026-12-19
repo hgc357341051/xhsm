@@ -263,6 +263,16 @@ console.log('--- wire matrix (one signature) + verifyMany ---')
     wire: 'HEX',
   })
   check('verifyMany RAW → [true]', JSON.stringify(batchRaw), JSON.stringify([true]))
+  let batchThrew = false
+  try {
+    verifyMany(new Array(10001).fill({ msg: mData, sig: matrix.der_hex }), mPk, {
+      sig: 'DER',
+      wire: 'HEX',
+    })
+  } catch (e) {
+    batchThrew = /MAX_BATCH/.test(String(e && e.message))
+  }
+  check('verifyMany > MAX_BATCH throws', batchThrew, true)
 }
 
 // ---------- 总结 ----------

@@ -16,7 +16,6 @@ default = ["engine-libsm"]
 engine-libsm = ["xhsm-core/engine-libsm"]
 engine-rustcrypto = ["xhsm-core/engine-rustcrypto"]
 sm9 = ["xhsm-core/sm9"]
-ecb = ["xhsm-core/ecb"]
 
 [dependencies]
 xhsm-core = { workspace = true }

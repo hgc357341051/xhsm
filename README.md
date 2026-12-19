@@ -2,7 +2,7 @@
 
 基于 Rust + [ext-php-rs](https://github.com/davidcole1340/ext-php-rs) 的 PHP 扩展，提供 **SM2 / SM3 / SM4**（纯 Rust，运行时不链接系统 OpenSSL）。可选 **SM9** 通过 Cargo feature `sm9` 启用（默认 **关闭**）。
 
-**1.7** 以密钥为中心、Binary 优先：不透明密钥句柄、`Sig` × `Wire`、显式 `export`、加固的 Profile、SM4-CTR / GCM 加密流、SM2 批量签名/验签、opts-first Rust SM2 API、共享 PKE wire、SM4/PKE 体积上限、可插拔 SM2 后端（`engine-libsm` 默认开 / `engine-rustcrypto` 默认可选且可 compile-out libsm）、可选 SM9（内存密钥，`sm9`）、`xhsm-verify` Sig×Wire。详见 [`docs/design-v1.1.md`](docs/design-v1.1.md)、[`docs/migration-v1.1.md`](docs/migration-v1.1.md)。
+**1.8** 以密钥为中心、Binary 优先：不透明密钥句柄、`Sig` × `Wire`、显式 `export`、**HEX 密钥默认拒绝**、**SM4 IV 原始二进制**、加固的 Profile、SM4-CTR / GCM 加密流、SM2 批量签名/验签、opts-first Rust SM2 API、共享 PKE wire、SM4/PKE/SM3 体积上限、可插拔 SM2 后端（`engine-libsm` 默认开 / `engine-rustcrypto` 可 compile-out libsm）、可选 SM9（内存密钥，`sm9`）、`xhsm-verify` Sig×Wire。详见 [`docs/design-v1.1.md`](docs/design-v1.1.md)、[`docs/migration-v1.1.md`](docs/migration-v1.1.md)。
 
 ## 环境要求
 
@@ -19,7 +19,7 @@ cargo build -p xhsm --release
 
 ```bash
 php -d extension=./target/release/libxhsm.so -r 'echo xhsm_version();'
-# 1.7.0
+# 1.8.0
 ```
 
 可选 SM9：
@@ -42,7 +42,7 @@ cargo test -p xhsm-core --no-default-features --features engine-rustcrypto
 | `xhsm-core` | 纯 Rust 原语（`cargo test -p xhsm-core`） |
 | `xhsm`（`crates/xhsm-php`） | 薄 PHP cdylib |
 
-Cargo features：`engine-libsm`（**默认开**）、`engine-rustcrypto`（默认 **关**；可与默认并存，或 `--no-default-features` 单独启用）。另有默认关闭的：`sm9`（内存 SM9，经 libsmx）、`ecb`。SM4-GCM 始终编译（手写实现 + KAT 锁定）。
+Cargo features：`engine-libsm`（**默认开**）、`engine-rustcrypto`（默认 **关**；可与默认并存，或 `--no-default-features` 单独启用）。另有默认关闭的：`sm9`（内存 SM9，经 libsmx）。SM4-GCM 始终编译（手写实现 + KAT 锁定）。SM4-ECB 须显式 `allow_insecure_ecb`。
 
 ## 快速开始（密钥中心）
 
@@ -60,17 +60,17 @@ $pt = $sk->decrypt($ct);
 
 echo Xhsm\Sm3::hash('abc');
 
-$key = Xhsm\Sm4Key::import('BINARY', $keyBin); // 优先 BINARY；HEX 需 allow_hex_keys=1
-$iv  = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM);
-$ct  = $key->encrypt($iv, 'payload');           // 默认 GCM
+$key = Xhsm\Sm4Key::import('BINARY', $keyBin); // 默认禁止 HEX；需 HEX 时 ini 设 allow_hex_keys=1
+$iv  = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM);   // 原始 12 字节
+$ct  = $key->encrypt($iv, 'payload');           // 默认 GCM；密文 wire 仍默认 Hex
 $pt  = $key->decrypt($iv, $ct);
 ```
 
-生产加固：`xhsm.allow_hex_keys=0` + Base64/文件 BINARY 引导 — 见 [`docs/migration-v1.1.md`](docs/migration-v1.1.md)。
+默认已拒绝 HEX 密钥；遗留 HEX 引导请在 `php.ini` 设 `xhsm.allow_hex_keys=1` — 见 [`docs/migration-v1.1.md`](docs/migration-v1.1.md)。
 
 IDE stubs：[`stubs/xhsm.php`](stubs/xhsm.php)。
 
-## 公共 API（1.7）
+## 公共 API（1.8）
 
 `Xhsm\Sm2`（常量 + `generateKeyPair`）、`Sm2KeyPair`、`Sm2PrivateKey`（`sign` / `signMany`）、`Sm2PublicKey`（`verify` / `verifyMany`）、`Sm4Key`（`ctrStream` / `gcmEncryptStream`）、`Sm3`、`Sm3Hasher`、`Sm4`（常量 + `generateIv`/`nonce`/`ctrStream`）、`Sm4Ctr`、`Sm4Gcm`、`Sig`、`Wire`、`Encoding`、`Profile`（`alg`/`get`/`getBool`）、`Codec`（含 Base64URL）、`Exception`、`xhsm_version()`。
 

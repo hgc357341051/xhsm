@@ -68,13 +68,19 @@ pub fn decrypt(key: &[u8], iv: &[u8], data: &[u8], aad: &[u8]) -> Result<Vec<u8>
     for i in 0..TAG_LEN {
         expected_tag[i] ^= j0_enc[i];
     }
+    j0_enc.zeroize();
 
     if !bool::from(expected_tag.as_slice().ct_eq(received_tag)) {
+        expected_tag.zeroize();
+        j0.zeroize();
+        h.zeroize();
         return Err(Error::auth("SM4-GCM authentication failed"));
     }
+    expected_tag.zeroize();
 
     let mut plaintext = ciphertext.to_vec();
     let mut counter = j0;
+    j0.zeroize();
     for chunk in plaintext.chunks_mut(16) {
         inc32(&mut counter);
         let mut keystream = counter;
@@ -82,7 +88,10 @@ pub fn decrypt(key: &[u8], iv: &[u8], data: &[u8], aad: &[u8]) -> Result<Vec<u8>
         for (b, k) in chunk.iter_mut().zip(keystream.iter()) {
             *b ^= *k;
         }
+        keystream.zeroize();
     }
+    counter.zeroize();
+    h.zeroize();
     Ok(plaintext)
 }
 

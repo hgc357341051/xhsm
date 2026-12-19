@@ -34,6 +34,9 @@ pub use opts::{
 };
 pub use wire::{MAX_CIPHERTEXT, MAX_PLAINTEXT};
 
+/// Max message body for SM2 sign / verify (DoS bound; same as PKE plaintext).
+pub const MAX_SIGN_MESSAGE: usize = MAX_PLAINTEXT;
+
 #[cfg(feature = "engine-libsm")]
 pub use keygen::generate_keypair;
 #[cfg(feature = "engine-libsm")]

@@ -39,7 +39,7 @@ pub const MAX_AAD: usize = MAX_PLAINTEXT;
 #[derive(Debug, Clone, Copy)]
 pub struct Sm4Options {
     pub mode: Sm4Mode,
-    /// Required for ECB unless crate feature `ecb` is enabled.
+    /// Required for ECB (explicit insecure opt-in).
     pub allow_insecure_ecb: bool,
 }
 
@@ -97,7 +97,8 @@ impl CtrStream {
 
 impl Drop for CtrStream {
     fn drop(&mut self) {
-        // Best-effort: wipe the processed counter (cipher key state is opaque).
+        // Honest residual: `ctr::Ctr128BE` key/IV state is opaque and not wiped.
+        // Prefer short-lived streams; GCM encrypt stream wipes j0/counter/ks_block.
         self.processed = 0;
     }
 }
@@ -220,13 +221,11 @@ fn check_ecb_policy(opts: Sm4Options) -> Result<()> {
     if opts.mode != Sm4Mode::Ecb {
         return Ok(());
     }
-    // Feature `ecb` remains for build discovery / docs, but call sites must still
-    // pass allow_insecure_ecb=true (no silent Cargo-feature bypass).
     if opts.allow_insecure_ecb {
         return Ok(());
     }
     Err(Error::invalid_param(
-        "SM4-ECB is insecure; pass allow_insecure_ecb=true (feature `ecb` alone is not enough)",
+        "SM4-ECB is insecure; pass allow_insecure_ecb=true",
     ))
 }
 

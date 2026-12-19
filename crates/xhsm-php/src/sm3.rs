@@ -18,7 +18,10 @@ pub struct Sm3;
 impl Sm3 {
     /// Hash binary `$data` → lowercase hex digest.
     pub fn hash(data: PhpBytes) -> Result<String, PhpException> {
-        guard(|| Ok(codec::hex_encode(&ENGINE.hash(data.as_slice()))))
+        guard(|| {
+            let dig = ENGINE.hash(data.as_slice()).map_err(map_err)?;
+            Ok(codec::hex_encode(&dig))
+        })
     }
 
     /// HMAC-SM3; `$key` and `$data` are binary → hex.
@@ -31,7 +34,10 @@ impl Sm3 {
         })
     }
 
-    /// Constant-time HMAC-SM3 verify. `$tag` may be raw 32 bytes or 64-char hex.
+    /// Constant-time HMAC-SM3 verify.
+    ///
+    /// `$tag` may be raw 32 bytes or a 64-char hex digest from [`Self::hmac`].
+    /// Wrong shape / bad hex / UTF-8 → `false` (no exception oracle on attacker tags).
     #[php(name = "hmacVerify")]
     pub fn hmac_verify(key: PhpBytes, data: PhpBytes, tag: PhpBytes) -> Result<bool, PhpException> {
         guard(|| {
@@ -39,12 +45,14 @@ impl Sm3 {
                 t if t.len() == 32 => t.to_vec(),
                 t if t.len() == 64 => {
                     // Hex digest from Sm3::hmac — decode then compare.
-                    let s = std::str::from_utf8(t).map_err(|_| {
-                        map_err(xhsm_core::Error::invalid_param(
-                            "HMAC tag hex must be UTF-8",
-                        ))
-                    })?;
-                    codec::hex_decode(s).map_err(map_err)?
+                    // Shape/decode failures → false (blur; do not throw on tag bytes).
+                    let Some(s) = std::str::from_utf8(t).ok() else {
+                        return Ok(false);
+                    };
+                    match codec::hex_decode(s) {
+                        Ok(bytes) if bytes.len() == 32 => bytes,
+                        _ => return Ok(false),
+                    }
                 }
                 _ => return Ok(false),
             };

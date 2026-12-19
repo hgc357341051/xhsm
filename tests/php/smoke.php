@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.7.0') {
+if (xhsm_version() !== '1.8.0') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -83,16 +83,22 @@ if ($h->digest() !== Xhsm\Sm3::hash('abc')) {
 }
 ok('Sm3Hasher incremental');
 
-$keyHex = '0123456789abcdeffedcba9876543210';
-$sm4k = Xhsm\Sm4Key::import('HEX', $keyHex);
+$keyBin = hex2bin('0123456789abcdeffedcba9876543210');
+$sm4k = Xhsm\Sm4Key::import(Xhsm\Encoding::BINARY, $keyBin);
 $iv = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM);
+if (!is_string($iv) || strlen($iv) !== 12) {
+    fail('GCM nonce must be 12 raw bytes');
+}
 $ct4 = $sm4k->encrypt($iv, 'payload');
 if ($sm4k->decrypt($iv, $ct4) !== 'payload') {
     fail('SM4 GCM default options roundtrip');
 }
-ok('SM4 GCM via handle');
+ok('SM4 GCM via handle (binary IV)');
 
 $ivCbc = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_CBC);
+if (strlen($ivCbc) !== 16) {
+    fail('CBC IV must be 16 raw bytes');
+}
 $ctCbc = $sm4k->encrypt($ivCbc, 'payload', ['mode' => Xhsm\Sm4::MODE_CBC]);
 if ($sm4k->decrypt($ivCbc, $ctCbc, ['mode' => Xhsm\Sm4::MODE_CBC]) !== 'payload') {
     fail('SM4 CBC options');
@@ -142,20 +148,40 @@ if ($sm4k->decrypt($ivG, $ct4b, ['mode' => Xhsm\Sm4::MODE_GCM, 'wire' => Xhsm\Wi
 ok('SM4 GCM Wire::BINARY');
 
 $ivCtr = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_CTR);
-$ctr = Xhsm\Sm4::ctrStream($keyHex, $ivCtr);
+$ctr = $sm4k->ctrStream($ivCtr);
 $chunk1 = $ctr->update('hello ');
 $chunk2 = $ctr->update('stream');
 $joined = $chunk1 . $chunk2;
-$ctrDec = Xhsm\Sm4Ctr::fromHex($keyHex, $ivCtr);
+$ctrDec = $sm4k->ctrStream($ivCtr);
 if ($ctrDec->update($joined) !== 'hello stream') {
     fail('Sm4Ctr stream roundtrip');
 }
 $oneshot = $sm4k->encrypt($ivCtr, 'hello stream', ['mode' => Xhsm\Sm4::MODE_CTR]);
-$ctr2 = Xhsm\Sm4::ctrStream($keyHex, $ivCtr);
+$ctr2 = $sm4k->ctrStream($ivCtr);
 if (bin2hex($ctr2->update('hello stream')) !== $oneshot) {
     fail('Sm4Ctr must match one-shot CTR hex');
 }
-ok('Sm4Ctr streaming');
+ok('Sm4Key::ctrStream streaming');
+
+// HEX key APIs denied by default (1.8.0)
+try {
+    Xhsm\Sm4Key::import(Xhsm\Encoding::HEX, '0123456789abcdeffedcba9876543210');
+    fail('HEX import should be denied when allow_hex_keys=0');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_UNSUPPORTED) {
+        fail('HEX import code=' . $e->getCode() . ' expected ERR_UNSUPPORTED');
+    }
+    ok('HEX key import denied (allow_hex_keys=0)');
+}
+try {
+    Xhsm\Sm4::ctrStream(bin2hex($keyBin), bin2hex($ivCtr));
+    fail('HEX ctrStream should be denied');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_UNSUPPORTED) {
+        fail('HEX ctrStream code=' . $e->getCode());
+    }
+    ok('HEX Sm4::ctrStream denied');
+}
 
 $prof = Xhsm\Profile::fromArray([
     'alg' => 'sm4',
@@ -212,11 +238,20 @@ if ($sm4k->decrypt($ivGs, $wire, ['wire' => Xhsm\Wire::BINARY, 'aad' => 'aad']) 
 ok('Sm4Gcm encrypt stream');
 
 
-$exp = $sk->export(Xhsm\Encoding::HEX);
-if (!is_string($exp) || strlen($exp) !== 64) {
-    fail('Sm2PrivateKey::export HEX');
+try {
+    $sk->export(Xhsm\Encoding::HEX);
+    fail('HEX export should be denied when allow_hex_keys=0');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_UNSUPPORTED) {
+        fail('HEX export code=' . $e->getCode());
+    }
+    ok('Key::export HEX denied');
 }
-ok('Key::export');
+$expBin = $sk->export(Xhsm\Encoding::BINARY);
+if (!is_string($expBin) || strlen($expBin) !== 32) {
+    fail('Sm2PrivateKey::export BINARY');
+}
+ok('Key::export BINARY');
 
 try {
     serialize($sk);
@@ -316,11 +351,16 @@ try {
     ok('Profile rejects wrong-typed mode');
 }
 
-// Sm4Key::ctrStream (opaque key, no hex re-import)
+// Sm4Key::ctrStream matches one-shot (opaque key + binary IV)
 $ivCtr2 = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_CTR);
 $ctrH = $sm4k->ctrStream($ivCtr2);
-if ($ctrH->update('opaque') !== (Xhsm\Sm4Ctr::fromHex($keyHex, $ivCtr2))->update('opaque')) {
-    fail('Sm4Key::ctrStream mismatch');
+$streamOut = $ctrH->update('opaque');
+$oneshotCtr = $sm4k->encrypt($ivCtr2, 'opaque', [
+    'mode' => Xhsm\Sm4::MODE_CTR,
+    'wire' => Xhsm\Wire::BINARY,
+]);
+if ($streamOut !== $oneshotCtr) {
+    fail('Sm4Key::ctrStream mismatch vs one-shot');
 }
 ok('Sm4Key::ctrStream');
 
@@ -335,23 +375,29 @@ if ($ptPeer !== 'gmssl-c1') {
 }
 ok('SM2-PKE c1Prefix encrypt + decrypt dual-try');
 
-// SM4 bad IV hex → ERR_AUTH (blur)
+// SM4 bad IV length → ERR_AUTH (blur; binary IV since 1.8.0)
 try {
     $sm4k->decrypt('zz', '00');
-    fail('bad IV hex should throw');
+    fail('bad IV length should throw');
 } catch (Xhsm\Exception $e) {
     if ($e->getCode() !== Xhsm\Exception::ERR_AUTH) {
-        fail('bad IV hex code=' . $e->getCode() . ' expected ERR_AUTH');
+        fail('bad IV length code=' . $e->getCode() . ' expected ERR_AUTH');
     }
-    ok('bad SM4 IV hex → ERR_AUTH');
+    ok('bad SM4 IV length → ERR_AUTH');
 }
 
-// ini defaults present (allow hex)
+// ini default allow_hex_keys=0 (1.8.0)
 $allow = ini_get('xhsm.allow_hex_keys');
 if ($allow === false) {
     fail('xhsm.allow_hex_keys ini missing');
 }
-ok('xhsm.allow_hex_keys ini=' . $allow);
+if ($allow !== '0' && $allow !== 0 && $allow !== '') {
+    // Some SAPIs stringify; accept only falsey / "0"
+    if ((string) $allow !== '0') {
+        fail('xhsm.allow_hex_keys default expected 0, got ' . var_export($allow, true));
+    }
+}
+ok('xhsm.allow_hex_keys default=0');
 
 // Base64(env-style) → BINARY import (prod path when allow_hex_keys=0)
 $skB64 = base64_encode($skBin);
@@ -428,6 +474,14 @@ if (!Xhsm\Sm3::hmacVerify('k', 'm', $mac) || Xhsm\Sm3::hmacVerify('k', 'm', '00'
     fail('hmacVerify');
 }
 ok('Sm3::hmacVerify');
+// Attacker-shaped tags must not throw (exception oracle); bad hex / wrong len → false
+if (Xhsm\Sm3::hmacVerify('k', 'm', str_repeat('z', 64)) !== false) {
+    fail('hmacVerify bad hex should be false');
+}
+if (Xhsm\Sm3::hmacVerify('k', 'm', 'short') !== false) {
+    fail('hmacVerify short tag should be false');
+}
+ok('hmacVerify bad tag → false (no throw)');
 
 // Options unknown keys rejected (1.7.0 — Profile parity)
 try {

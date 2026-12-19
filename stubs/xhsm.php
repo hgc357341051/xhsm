@@ -1,17 +1,16 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.7.0 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.8.0 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
  * - Business `$data` / plaintext / AAD = PHP binary strings (may contain NUL).
  * - Import keys via Sm2PrivateKey::import / Sm4Key::import; prefer Encoding::BINARY.
- * - Ciphertext / signatures / digests use Wire encoding (default Hex).
+ * - SM4 IV/nonce is raw binary (generateIv / nonce); ciphertext / signatures use Wire (default Hex).
  * - Decrypt returns binary plaintext; decrypt errors blur to ERR_AUTH (incl. bad wire / IV).
  * - Options: wrong-typed present keys OR unknown keys → ERR_INVALID_PARAM (Profile parity).
- * - php.ini: xhsm.allow_hex_keys (default 1 for compat; prod should set 0), xhsm.scrub_zend_strings (default 0, experimental).
- * - Prod: allow_hex_keys=0 + Base64/file BINARY bootstrap (see docs/migration-v1.1.md).
+ * - php.ini: xhsm.allow_hex_keys (default 0 since 1.8.0), xhsm.scrub_zend_strings (default 0, experimental).
  * - Prefer Sm4Key::ctrStream / Sm3::hasher(); HEX Sm4::ctrStream / Sm4Ctr::fromHex / Sm3Hasher::__construct are deprecated.
  * - SM9 classes exist only when the extension is built with Cargo feature `sm9` (default off).
  */
@@ -134,20 +133,20 @@ namespace Xhsm {
         public function export(string $encoding): string {}
         /** @deprecated Prefer export(Encoding::BINARY) or export(Encoding::HEX) */
         public function toHex(): string {}
-        /** Incremental SM4-CTR from opaque key + hex IV. */
-        public function ctrStream(string $ivHex): Sm4Ctr {}
+        /** Incremental SM4-CTR from opaque key + raw binary IV. */
+        public function ctrStream(string $iv): Sm4Ctr {}
         /** Incremental SM4-GCM encrypt; AAD fixed at open. Tag via Sm4Gcm::finalize(). */
-        public function gcmEncryptStream(string $ivHex, ?string $aad = null): Sm4Gcm {}
-        /** @param array<string,mixed>|null $options mode, aad, allowInsecureEcb, wire (default mode GCM, wire Hex) */
-        public function encrypt(string $ivHex, string $data, ?array $options = null): string {}
-        public function decrypt(string $ivHex, string $data, ?array $options = null): string {}
+        public function gcmEncryptStream(string $iv, ?string $aad = null): Sm4Gcm {}
+        /** @param string $iv raw binary IV/nonce @param array<string,mixed>|null $options mode, aad, allowInsecureEcb, wire */
+        public function encrypt(string $iv, string $data, ?array $options = null): string {}
+        public function decrypt(string $iv, string $data, ?array $options = null): string {}
     }
 
     class Sm3
     {
         public static function hash(string $data): string {}
         public static function hmac(string $key, string $data): string {}
-        /** Constant-time verify; $tag = raw 32 bytes or 64-char hex from hmac(). */
+        /** Constant-time verify; $tag = raw 32 bytes or 64-char hex from hmac(). Bad shape → false (no throw). */
         public static function hmacVerify(string $key, string $data, string $tag): bool {}
         public static function hasher(): Sm3Hasher {}
     }
@@ -165,9 +164,11 @@ namespace Xhsm {
         public const MODE_CTR = 'CTR';
         public const MODE_GCM = 'GCM';
 
+        /** @return string raw binary IV/nonce */
         public static function generateIv(string $mode): string {}
+        /** @return string raw binary IV/nonce */
         public static function nonce(string $mode): string {}
-        /** Incremental SM4-CTR (encrypt ≡ decrypt). */
+        /** @deprecated Prefer Sm4Key::ctrStream; HEX path requires allow_hex_keys=1 */
         public static function ctrStream(string $keyHex, string $ivHex): Sm4Ctr {}
     }
 

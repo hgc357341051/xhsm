@@ -1,6 +1,6 @@
 # xhsm design v1.1 — deeper redesign after 1.0.0
 
-> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14) + **1.3.1** (R16 SM9) + **1.3.2** (deep-dig) + **1.3.3** (GCM stream / batch / ergonomics) + **1.4.0** (opts-first SM2 / PKE caps / Engine bridge) + **1.5.0** (shared wire / SM4 caps / Engine bridges) + **1.6.0** (Engine opts / Format hard-remove / SM4 AAD·stream caps) + **1.7.0** (options unknown-key / libsm compile-out / MAX_BATCH / Codec Base64URL).  
+> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14) + **1.3.1** (R16 SM9) + **1.3.2** (deep-dig) + **1.3.3** (GCM stream / batch / ergonomics) + **1.4.0** (opts-first SM2 / PKE caps / Engine bridge) + **1.5.0** (shared wire / SM4 caps / Engine bridges) + **1.6.0** (Engine opts / Format hard-remove / SM4 AAD·stream caps) + **1.7.0** (options unknown-key / libsm compile-out / MAX_BATCH / Codec Base64URL) + **1.8.0** (HEX default deny / binary IV / timing·DoS).  
 > **Baseline:** PHP **1.0.0** on `main` (PR #12) implements design-v1 D1–D5 / Phase C.  
 > **Constraints:** Binary-first; no Scenario revival; no fake anti-RE; opaque keys; KATs stay green.
 
@@ -45,7 +45,7 @@ Still refuse: Scenario, Packagist framework SDKs, string obfuscation “anti-RE�
 | Rank | Item | Break | Notes |
 |------|------|-------|-------|
 | **R1** | Ship `Wire::Binary` + `Wire::Base64Url` for signatures | Additive | **Done in 1.1.0** |
-| **R2** | SM4 + SM2-PKE ciphertext honor `wire` (default Hex; IV stays hex from nonce) | Soft | **Done in 1.1.0** |
+| **R2** | SM4 + SM2-PKE ciphertext honor `wire` (default Hex); IV binary since **1.8.0** | Soft | **Done in 1.1.0**; IV binary **1.8.0** |
 | **R3** | Core path is `SigWire` / `SigEncoding`×`WireEncoding`; `Format` = legacy alias | Core | **Done in 1.1.0** |
 | **R4** | Thin `engine::{Sm2,Sm3,Sm4}` traits + Default backends | Additive | **Done in 1.1.0** |
 | **R5** | SM4-CTR streaming (core + PHP); GCM stream later | Additive | **Done in 1.1.0** (CTR); **GCM encrypt stream in 1.3.3** |
@@ -117,3 +117,4 @@ Full table lands in CHANGELOG / a short `migration-v1.1` note with the impl PR.
 - **1.5.0:** shared `sm2::wire` for libsm + RustCrypto; SM4 one-shot 16 MiB cap; PHP SM3/SM4/SM9 via `Default*Engine`; `Format` soft-deprecated; batch shorts encoding-only.
 - **1.6.0:** `Sm2Engine` encoding-only shorts + `decrypt_with_opts(Sm2EncryptOpts)`; `Format` hard-removed; SM4 AAD 16 MiB + stream 256 MiB; no `sm4-gcm` feature.
 - **1.7.0:** PHP options unknown-key reject; R14 libsm compile-out (`--no-default-features --features engine-rustcrypto`); `MAX_BATCH` 10_000; `Codec` Base64URL; HEX stream / bare `Sm3Hasher` deprecated.
+- **1.8.0:** `allow_hex_keys` default 0; SM4 IV raw binary; LowS/HMAC timing hygiene; `MAX_HASH_INPUT` / `MAX_SIGN_MESSAGE`; remove empty `ecb` feature; GCM decrypt scratch wipe.

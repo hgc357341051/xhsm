@@ -1,10 +1,10 @@
 #![cfg_attr(windows, feature(abi_vectorcall))]
 
-//! xhsm 1.7 PHP extension — key-centric Binary-first bindings over `xhsm-core`.
+//! xhsm 1.8 PHP extension — key-centric Binary-first bindings over `xhsm-core`.
 //!
 //! Public surface: opaque keys, Sig/Wire/Encoding, Profile + crypto options
-//! (unknown-key reject), Sm3/Sm4 helpers, Sm4Ctr / Sm4Gcm streaming,
-//! Codec Base64URL + `xhsm_version()`.
+//! (unknown-key reject), binary SM4 IV, HEX keys denied by default,
+//! Sm3/Sm4 helpers, Sm4Ctr / Sm4Gcm streaming, Codec Base64URL + `xhsm_version()`.
 //! Optional Cargo feature `sm9` registers `Xhsm\Sm9*` (default off).
 
 use ext_php_rs::prelude::*;
