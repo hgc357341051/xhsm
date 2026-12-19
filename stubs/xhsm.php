@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 0.2.4 (Binary-first).
+ * IDE stubs for xhsm 0.2.5 (Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -113,6 +113,18 @@ namespace Xhsm {
          * @throws Exception
          */
         public static function verifyWithId(string $publicKeyHex, string $data, string $signature, string $userId, ?string $fmt = Format::DER_HEX, ?string $sigPolicy = self::SIG_POLICY_PERMISSIVE): bool {}
+
+        /** @param array<string, mixed> $options fmt, sigPolicy, userId */
+        public static function signWithOptions(string $privateKeyHex, string $data, array $options): string {}
+
+        /** @param array<string, mixed> $options fmt, sigPolicy, userId */
+        public static function verifyWithOptions(string $publicKeyHex, string $data, string $signature, array $options): bool {}
+
+        /** @param array<string, mixed> $options mode */
+        public static function encryptWithOptions(string $publicKeyHex, string $data, array $options): string {}
+
+        /** @param array<string, mixed> $options mode */
+        public static function decryptWithOptions(string $privateKeyHex, string $ciphertextHex, array $options): string {}
     }
 
     class Sm3
@@ -192,5 +204,11 @@ namespace Xhsm {
          * @throws Exception
          */
         public static function generateIv(string $mode): string {}
+
+        /** @param array<string, mixed> $options mode, aad, allowInsecureEcb */
+        public static function encryptWithOptions(string $keyHex, string $ivHex, string $data, array $options): string {}
+
+        /** @param array<string, mixed> $options mode, aad, allowInsecureEcb */
+        public static function decryptWithOptions(string $keyHex, string $ivHex, string $dataHex, array $options): string {}
     }
 }

@@ -10,6 +10,7 @@ use ext_php_rs::prelude::*;
 mod codec;
 mod exception;
 mod format;
+mod options;
 mod sm2;
 mod sm3;
 mod sm3_hasher;
