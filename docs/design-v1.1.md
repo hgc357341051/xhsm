@@ -51,7 +51,7 @@ Still refuse: Scenario, Packagist framework SDKs, string obfuscation “anti-RE�
 | **R5** | SM4-CTR streaming (core + PHP); GCM stream later | Additive | **Done in 1.1.0** (CTR) |
 | R6 | Align `Sm2SigPolicy` / `Sm4Options` `Default` | Soft | **Done in 1.1.0** |
 | R7 | Split `sm2.rs` → sign / pke / keygen | None | **Done in 1.2.0** |
-| R8 | Gated `export(Encoding)`; deprecate bare `toHex` | Soft | **Done in 1.2.0**; BINARY in 1.2.2; **HEX ini deny + E_USER_DEPRECATED in 1.2.3**; **prod HEX=0 path (examples/migration) in 1.2.4** |
+| R8 | Gated `export(Encoding)`; deprecate bare `toHex` | Soft | **Done in 1.2.0**; BINARY in 1.2.2; **HEX ini deny + E_USER_DEPRECATED in 1.2.3**; **prod HEX=0 path in 1.2.4**; **default stays 1, deny-before-deprecation in 1.2.5** |
 | R9 | Profile reject unknown keys; core `profile.rs`; align FastAdmin `alg` | Soft | **Done in 1.2.0** |
 | R10 | `__debugInfo` redact; deny serialization | Soft | **Done in 1.2.0** |
 | R11 | JS: Sig×Wire + Base64Url/Binary + LowS; CI runs tests | Soft | **Done in 1.2.0** (legacy format kept) |

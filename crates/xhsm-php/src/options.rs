@@ -1,4 +1,9 @@
 //! Parse PHP associative arrays for optional crypto parameters (v1: assoc only).
+//!
+//! Known keys that are present must have the correct PHP type — wrong types
+//! (e.g. `mode => 1`, `allowInsecureEcb => 1`, non-UTF-8 mode strings) are
+//! rejected with `InvalidParam` instead of silently falling back to defaults.
+//! AAD is read as raw zend bytes (binary-safe), not UTF-8 `str()`.
 
 use ext_php_rs::types::array::ArrayKey;
 use ext_php_rs::types::ZendHashTable;
@@ -11,18 +16,18 @@ use xhsm_core::sm4::Sm4Options;
 
 pub struct Sm4CryptoOptions {
     pub mode: Sm4Mode,
-    pub aad: String,
+    pub aad: Vec<u8>,
     pub allow_insecure_ecb: bool,
     pub wire: WireEncoding,
 }
 
 pub fn parse_sm4_options(ht: &ZendHashTable) -> Result<Sm4CryptoOptions> {
-    let mode = match opt_string(ht, "mode") {
+    let mode = match require_string(ht, "mode")? {
         Some(s) => Sm4Mode::parse(&s)?,
         None => Sm4Mode::Gcm,
     };
-    let aad = opt_string(ht, "aad").unwrap_or_default();
-    let allow_insecure_ecb = opt_bool(ht, "allowInsecureEcb").unwrap_or(false);
+    let aad = require_bytes(ht, "aad")?.unwrap_or_default();
+    let allow_insecure_ecb = require_bool(ht, "allowInsecureEcb")?.unwrap_or(false);
     let wire = parse_wire_opt(ht)?;
     Ok(Sm4CryptoOptions {
         mode,
@@ -49,11 +54,11 @@ pub struct Sm2SignOptions {
 
 pub fn parse_sm2_sign_options(ht: &ZendHashTable) -> Result<Sm2SignOptions> {
     let sig_wire = parse_sig_wire(ht)?;
-    let sig_policy = match opt_string(ht, "policy").or_else(|| opt_string(ht, "sigPolicy")) {
+    let sig_policy = match require_string(ht, "policy")?.or(require_string(ht, "sigPolicy")?) {
         Some(s) => Sm2SigPolicy::parse(&s)?,
         None => sm2::DEFAULT_SIGN_POLICY,
     };
-    let user_id = opt_string(ht, "userId").or_else(|| opt_string(ht, "user_id"));
+    let user_id = require_string(ht, "userId")?.or(require_string(ht, "user_id")?);
     Ok(Sm2SignOptions {
         sig_wire,
         sig_policy,
@@ -69,11 +74,11 @@ pub struct Sm2VerifyOptions {
 
 pub fn parse_sm2_verify_options(ht: &ZendHashTable) -> Result<Sm2VerifyOptions> {
     let sig_wire = parse_sig_wire(ht)?;
-    let sig_policy = match opt_string(ht, "policy").or_else(|| opt_string(ht, "sigPolicy")) {
+    let sig_policy = match require_string(ht, "policy")?.or(require_string(ht, "sigPolicy")?) {
         Some(s) => Sm2SigPolicy::parse(&s)?,
         None => sm2::DEFAULT_VERIFY_POLICY,
     };
-    let user_id = opt_string(ht, "userId").or_else(|| opt_string(ht, "user_id"));
+    let user_id = require_string(ht, "userId")?.or(require_string(ht, "user_id")?);
     Ok(Sm2VerifyOptions {
         sig_wire,
         sig_policy,
@@ -90,13 +95,13 @@ pub struct Sm2CipherOptions {
 }
 
 pub fn parse_sm2_cipher_options(ht: &ZendHashTable) -> Result<Sm2CipherOptions> {
-    let mode = match opt_string(ht, "mode") {
+    let mode = match require_string(ht, "mode")? {
         Some(s) => Sm2CipherMode::parse(&s)?,
         None => Sm2CipherMode::C1C3C2,
     };
     let wire = parse_wire_opt(ht)?;
-    let c1_prefix = opt_bool(ht, "c1Prefix")
-        .or_else(|| opt_bool(ht, "c1_prefix"))
+    let c1_prefix = require_bool(ht, "c1Prefix")?
+        .or(require_bool(ht, "c1_prefix")?)
         .unwrap_or(false);
     Ok(Sm2CipherOptions {
         mode,
@@ -108,23 +113,23 @@ pub fn parse_sm2_cipher_options(ht: &ZendHashTable) -> Result<Sm2CipherOptions> 
 /// Accept `sig`+`wire`, or legacy combined `fmt` / `format` (`DER_HEX`, …).
 /// Mixing welded `format`/`fmt` with orthogonal `sig`/`wire` is rejected.
 fn parse_sig_wire(ht: &ZendHashTable) -> Result<SigWire> {
-    let has_fmt = opt_string(ht, "fmt")
-        .or_else(|| opt_string(ht, "format"))
+    let has_fmt = require_string(ht, "fmt")?
+        .or(require_string(ht, "format")?)
         .is_some();
-    let has_ortho = opt_string(ht, "sig").is_some() || opt_string(ht, "wire").is_some();
+    let has_ortho = require_string(ht, "sig")?.is_some() || require_string(ht, "wire")?.is_some();
     if has_fmt && has_ortho {
         return Err(Error::invalid_param(
             "do not mix format/fmt with sig/wire; pick one vocabulary",
         ));
     }
-    if let Some(fmt) = opt_string(ht, "fmt").or_else(|| opt_string(ht, "format")) {
+    if let Some(fmt) = require_string(ht, "fmt")?.or(require_string(ht, "format")?) {
         return Ok(CoreFormat::parse(&fmt)?.into());
     }
-    let sig = match opt_string(ht, "sig") {
+    let sig = match require_string(ht, "sig")? {
         Some(s) => SigEncoding::parse(&s)?,
         None => SigEncoding::Der,
     };
-    let wire = match opt_string(ht, "wire") {
+    let wire = match require_string(ht, "wire")? {
         Some(s) => WireEncoding::parse(&s)?,
         None => WireEncoding::Hex,
     };
@@ -132,18 +137,49 @@ fn parse_sig_wire(ht: &ZendHashTable) -> Result<SigWire> {
 }
 
 fn parse_wire_opt(ht: &ZendHashTable) -> Result<WireEncoding> {
-    match opt_string(ht, "wire") {
+    match require_string(ht, "wire")? {
         Some(s) => WireEncoding::parse(&s),
         None => Ok(WireEncoding::Hex),
     }
 }
 
-fn opt_string(ht: &ZendHashTable, key: &str) -> Option<String> {
-    ht.get(key).and_then(|z| z.str().map(|s| s.to_string()))
+/// Present key must be a UTF-8 PHP string; absent → `None`.
+fn require_string(ht: &ZendHashTable, key: &str) -> Result<Option<String>> {
+    match ht.get(key) {
+        None => Ok(None),
+        Some(z) => match z.str() {
+            Some(s) => Ok(Some(s.to_string())),
+            None => Err(Error::invalid_param(
+                "options string key must be a UTF-8 string (wrong type)",
+            )),
+        },
+    }
 }
 
-fn opt_bool(ht: &ZendHashTable, key: &str) -> Option<bool> {
-    ht.get(key).and_then(|z| z.bool())
+/// Present key must be a PHP bool; absent → `None`. Integers like `1` are rejected.
+fn require_bool(ht: &ZendHashTable, key: &str) -> Result<Option<bool>> {
+    match ht.get(key) {
+        None => Ok(None),
+        Some(z) => match z.bool() {
+            Some(b) => Ok(Some(b)),
+            None => Err(Error::invalid_param(
+                "options bool key must be a boolean (wrong type)",
+            )),
+        },
+    }
+}
+
+/// Present key must be a PHP string (binary-safe via zend_str); absent → `None`.
+fn require_bytes(ht: &ZendHashTable, key: &str) -> Result<Option<Vec<u8>>> {
+    match ht.get(key) {
+        None => Ok(None),
+        Some(z) => match z.zend_str() {
+            Some(zs) => Ok(Some(zs.as_bytes().to_vec())),
+            None => Err(Error::invalid_param(
+                "options aad must be a string (binary-safe)",
+            )),
+        },
+    }
 }
 
 pub fn require_assoc(ht: &ZendHashTable) -> Result<()> {

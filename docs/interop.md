@@ -1,4 +1,4 @@
-# Interop notes (xhsm 1.2.4)
+# Interop notes (xhsm 1.2.5)
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
@@ -23,13 +23,14 @@ Threat model: [`threat-model.md`](./threat-model.md).
 | Kind | Rule |
 | --- | --- |
 | Business data (plaintext, sign input, AAD) | PHP **binary** string |
-| Keys | Prefer `Encoding::BINARY` import/export; HEX OK only while `xhsm.allow_hex_keys=1` |
+| Keys | Prefer `Encoding::BINARY` import/export; HEX OK only while `xhsm.allow_hex_keys=1` (**default stays 1**; prod should set `0`) |
 | Hardened env keys | Store **Base64(raw key)** in `.env`, decode → `import('BINARY', …)`; or load raw from a secret file |
 | IV / nonce | **hex** (from `nonce` / `generateIv`) |
 | Signature / ciphertext return | per options `wire` (default **HEX**; also BASE64, BASE64URL, BINARY) |
 | SM3 digest return | **lowercase hex only** (no Wire option) |
 | Decrypt return | **always binary** |
-| Decrypt errors | Wire + crypto failures → `ERR_AUTH` (no format oracle) |
+| Decrypt errors | Wire + crypto failures → `ERR_AUTH` (no format oracle); core Rust/FFI decrypt also blurs ≥ 1.2.5 |
+| Options typing | Present known keys must be correct PHP types (string/bool); AAD is binary-safe |
 
 Do **not** `bin2hex` business data before encrypt / hash / sign.
 
@@ -71,7 +72,7 @@ Peer: `sm-crypto` **^0.5.0** (0.3.x has DSA forgery + weak-RNG advisories).
 | Public key | Uncompressed `04\|\|X\|\|Y` hex; **compressed rejected** |
 | Empty plaintext | Allowed |
 | Integrity | C3 checked → `Exception::ERR_AUTH` on tamper |
-| Decrypt errors | PHP binding blurs wire+malformed+auth → `ERR_AUTH` |
+| Decrypt errors | Core + PHP blur wire+malformed+auth → `Auth` / `ERR_AUTH` |
 
 **Peer pitfall:** GmSSL / Tongsuo often use **65-byte** C1 (`04\|\|X\|\|Y`).  
 **xhsm ≥ 1.2.3 decrypt:** dual-tries canonical 64B C1, then strips a leading `04` on Auth/Decode fail.  
@@ -85,7 +86,8 @@ Peer: `sm-crypto` **^0.5.0** (0.3.x has DSA forgery + weak-RNG advisories).
 
 - Input = raw business bytes; output = lowercase hex (64 chars).  
 - No Wire option for digests.  
-- Never hash the hex *string* of the payload unless that is the explicit contract.
+- Never hash the hex *string* of the payload unless that is the explicit contract.  
+- HMAC verify: `Sm3::hmacVerify($key, $data, $tag)` (raw 32B or hex from `hmac`) — constant-time; avoid `$a === $b`.
 
 ---
 

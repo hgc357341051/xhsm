@@ -5,8 +5,8 @@
     "Decrypt dual-tries: canonical 64B first, then strip leading 04 on Auth/Decode fail.",
     "Encrypt to those peers: options c1Prefix=true (PHP) or with_uncompressed_c1_prefix (Rust).",
     "This file locks the conversion contract; live roundtrip is in xhsm-core sm2::tests::gmssl_style_c1_prefix_decrypt_roundtrip.",
-    "No production private keys. Full third-party GmSSL CLI CT+SK capture still optional polish.",
-    "Unit coverage ≥ 1.2.4: prefix roundtrip (C1C3C2/C1C2C3), tamper→Auth, short-04 negative."
+    "No production private keys. Full third-party GmSSL CLI CT+SK capture still optional polish (≥ 1.2.5).",
+    "Unit coverage ≥ 1.2.4: prefix roundtrip (C1C3C2/C1C2C3), tamper→Auth, short-04 negative; public decrypt ErrorKind blurred to Auth ≥ 1.2.5."
   ],
   "xhsm_canonical": {
     "c1_bytes": 64,

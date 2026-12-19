@@ -18,12 +18,14 @@ export interface VerifyOptions {
 }
 
 export declare function verifySignature(
-  msg: string | Uint8Array,
-  sig: string | Uint8Array,
+  msg: string | Uint8Array | ArrayBuffer | ArrayLike<number>,
+  sig: string | Uint8Array | ArrayBuffer | ArrayLike<number>,
   publicKey: string,
-  options: VerifyOptions
+  options?: VerifyOptions
 ): boolean
 export declare function base64ToHex(base64: string): string
 export declare function hexToBase64(hex: string): string
 export declare function base64UrlToHex(b64url: string): string
-export declare function binaryToHex(data: string | Uint8Array | ArrayLike<number>): string
+export declare function binaryToHex(
+  data: string | Uint8Array | ArrayBuffer | ArrayLike<number>
+): string

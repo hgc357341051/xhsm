@@ -66,7 +66,7 @@ impl Sm4 {
                 mode,
                 allow_insecure_ecb,
             };
-            let ct = sm4::encrypt(key, &iv_bytes, data.as_slice(), opts, aad.as_bytes())
+            let ct = sm4::encrypt(key, &iv_bytes, data.as_slice(), opts, aad.as_slice())
                 .map_err(map_err)?;
             sm4::zeroize_iv(&mut iv_bytes);
             Ok(encode_wire(&ct, wire))
@@ -95,7 +95,7 @@ impl Sm4 {
                 mode,
                 allow_insecure_ecb,
             };
-            let pt = sm4::decrypt(key, &iv_bytes, &ct, opts, aad.as_bytes())
+            let pt = sm4::decrypt(key, &iv_bytes, &ct, opts, aad.as_slice())
                 .map_err(map_sm4_decrypt_err)?;
             sm4::zeroize_iv(&mut iv_bytes);
             Ok(PhpBytes(pt))
@@ -108,7 +108,7 @@ impl Sm4 {
         match options {
             None => Ok(Sm4CryptoOptions {
                 mode: Sm4Mode::Gcm,
-                aad: String::new(),
+                aad: Vec::new(),
                 allow_insecure_ecb: false,
                 wire: WireEncoding::Hex,
             }),
