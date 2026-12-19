@@ -13,6 +13,7 @@
 
 - `Sm2PrivateKey` / `Sm2PublicKey` / `Sm4Key::wipe()`：请求内尽早 zeroize；之后 crypto/export → `ERR_INVALID_PARAM`
 - INI **`xhsm.max_batch`**（默认 `10000`，SYSTEM）：pool 可用 `php_admin_value` 调低
+- `Sm3::hmac` / `hmacBinary` / `hmacVerify` 的 `$key` 走 `KeyMaterial`（启用 `scrub_zend_strings` 时可擦 Zend 缓冲）
 - README：FPM `www` pool 示例、`open_basedir` 文件引导说明、wipe 生命周期
 
 ### 文档 / 测试
