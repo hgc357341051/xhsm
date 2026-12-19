@@ -1,6 +1,9 @@
 //! Experimental best-effort wipe of unique, non-interned `zend_string` buffers.
 //!
 //! PHP COW / interned / shared strings are **not** wiped (returns false).
+//! `getenv()` results and interned literals are typically **not** scrubbable.
+//! A fresh `base64_decode` / `file_get_contents` buffer is more often unique
+//! (refcount==1) and can be wiped when this gate is on.
 //! Enable via `xhsm.scrub_zend_strings=1` (php.ini / SYSTEM). Not a substitute
 //! for preferring `Encoding::BINARY` and avoiding HEX reinjection.
 

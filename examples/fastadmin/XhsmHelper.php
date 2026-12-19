@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace app\common;
 
 /**
- * FastAdmin / ThinkPHP5 thin helper for xhsm ≥ 1.2.3 (example-level only).
+ * FastAdmin / ThinkPHP5 thin helper for xhsm ≥ 1.2.4 (example-level only).
  *
  * Requires: ext-xhsm ≥ 1.2, config from application/extra/xhsm.php
  * Profiles use `alg` (legacy `kind` still accepted).
  *
- * Keys are imported once per env name (not re-imported every call) so hex
+ * Keys are imported once per env name (not re-imported every call) so key
  * material does not re-enter the Zend heap on every crypto operation.
+ *
+ * `key_encoding` (default HEX):
+ * - HEX — env holds hex (blocked when xhsm.allow_hex_keys=0)
+ * - BASE64 — env holds standard Base64 of raw key bytes (prod with HEX deny)
+ * - BINARY — env holds raw key bytes (awkward in .env; prefer BASE64 or a file)
  */
 final class XhsmHelper
 {
@@ -66,31 +71,67 @@ final class XhsmHelper
         return $v;
     }
 
+    private static function keyEncoding(array $p): string
+    {
+        return strtoupper((string) ($p['key_encoding'] ?? 'HEX'));
+    }
+
+    /** Decode env material → bytes suitable for Encoding::HEX or Encoding::BINARY. */
+    private static function materialForImport(string $raw, string $encoding): array
+    {
+        return match ($encoding) {
+            'HEX' => [\Xhsm\Encoding::HEX, $raw],
+            'BINARY' => [\Xhsm\Encoding::BINARY, $raw],
+            'BASE64' => (function () use ($raw) {
+                $bin = base64_decode($raw, true);
+                if ($bin === false || $bin === '') {
+                    throw new \InvalidArgumentException('invalid Base64 key material in env');
+                }
+                return [\Xhsm\Encoding::BINARY, $bin];
+            })(),
+            default => throw new \InvalidArgumentException(
+                'key_encoding must be HEX, BASE64, or BINARY'
+            ),
+        };
+    }
+
     private static function sm4Key(array $p): \Xhsm\Sm4Key
     {
         $env = self::envName($p, 'key_env');
-        if (!isset(self::$sm4[$env])) {
-            self::$sm4[$env] = \Xhsm\Sm4Key::import(\Xhsm\Encoding::HEX, self::envValue($env));
+        $enc = self::keyEncoding($p);
+        $cacheKey = $env . "\0" . $enc;
+        if (!isset(self::$sm4[$cacheKey])) {
+            [$importEnc, $material] = self::materialForImport(self::envValue($env), $enc);
+            self::$sm4[$cacheKey] = \Xhsm\Sm4Key::import($importEnc, $material);
+            unset($material);
         }
-        return self::$sm4[$env];
+        return self::$sm4[$cacheKey];
     }
 
     private static function privateKey(array $p): \Xhsm\Sm2PrivateKey
     {
         $env = self::envName($p, 'sk_env');
-        if (!isset(self::$sk[$env])) {
-            self::$sk[$env] = \Xhsm\Sm2PrivateKey::import(\Xhsm\Encoding::HEX, self::envValue($env));
+        $enc = self::keyEncoding($p);
+        $cacheKey = $env . "\0" . $enc;
+        if (!isset(self::$sk[$cacheKey])) {
+            [$importEnc, $material] = self::materialForImport(self::envValue($env), $enc);
+            self::$sk[$cacheKey] = \Xhsm\Sm2PrivateKey::import($importEnc, $material);
+            unset($material);
         }
-        return self::$sk[$env];
+        return self::$sk[$cacheKey];
     }
 
     private static function publicKey(array $p): \Xhsm\Sm2PublicKey
     {
         $env = self::envName($p, 'pk_env');
-        if (!isset(self::$pk[$env])) {
-            self::$pk[$env] = \Xhsm\Sm2PublicKey::import(\Xhsm\Encoding::HEX, self::envValue($env));
+        $enc = self::keyEncoding($p);
+        $cacheKey = $env . "\0" . $enc;
+        if (!isset(self::$pk[$cacheKey])) {
+            [$importEnc, $material] = self::materialForImport(self::envValue($env), $enc);
+            self::$pk[$cacheKey] = \Xhsm\Sm2PublicKey::import($importEnc, $material);
+            unset($material);
         }
-        return self::$pk[$env];
+        return self::$pk[$cacheKey];
     }
 
     /** @return array<string,mixed> */
@@ -117,6 +158,9 @@ final class XhsmHelper
         ];
         if (isset($p['wire'])) {
             $opts['wire'] = (string) $p['wire'];
+        }
+        if (!empty($p['c1Prefix']) || !empty($p['c1_prefix'])) {
+            $opts['c1Prefix'] = true;
         }
         return $opts;
     }

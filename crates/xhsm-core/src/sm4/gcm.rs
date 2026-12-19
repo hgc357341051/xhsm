@@ -11,6 +11,8 @@ use crate::error::{Error, Result};
 
 const TAG_LEN: usize = 16;
 const MAX_PLAINTEXT: usize = ((1usize << 32) - 2) * 16;
+/// Same order as plaintext bound — reject pathological AAD before GHASH.
+const MAX_AAD: usize = MAX_PLAINTEXT;
 
 pub fn encrypt(key: &[u8], iv: &[u8], plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
     if iv.len() != 12 {
@@ -18,6 +20,9 @@ pub fn encrypt(key: &[u8], iv: &[u8], plaintext: &[u8], aad: &[u8]) -> Result<Ve
     }
     if plaintext.len() > MAX_PLAINTEXT {
         return Err(Error::invalid_param("GCM plaintext too large"));
+    }
+    if aad.len() > MAX_AAD {
+        return Err(Error::invalid_param("GCM AAD too large"));
     }
 
     let cipher = Sm4Cipher::new(GenericArray::from_slice(key));
@@ -68,8 +73,14 @@ pub fn decrypt(key: &[u8], iv: &[u8], data: &[u8], aad: &[u8]) -> Result<Vec<u8>
     if data.len() < TAG_LEN {
         return Err(Error::decode("GCM ciphertext too short"));
     }
+    if aad.len() > MAX_AAD {
+        return Err(Error::invalid_param("GCM AAD too large"));
+    }
 
     let ct_len = data.len() - TAG_LEN;
+    if ct_len > MAX_PLAINTEXT {
+        return Err(Error::invalid_param("GCM ciphertext too large"));
+    }
     let ciphertext = &data[..ct_len];
     let received_tag = &data[ct_len..];
 

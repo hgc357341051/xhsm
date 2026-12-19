@@ -49,6 +49,7 @@ pub fn sign_with_id_and_policy(
     encoding: SigEncoding,
     policy: Sm2SigPolicy,
 ) -> Result<Vec<u8>> {
+    require_nonempty_user_id(user_id)?;
     let ctx = SigCtx::new();
     let sk_n = load_sk(sk)?;
     let pk = ctx
@@ -107,6 +108,7 @@ pub fn verify_with_id_and_policy(
     encoding: SigEncoding,
     policy: Sm2SigPolicy,
 ) -> Result<bool> {
+    require_nonempty_user_id(user_id)?;
     let ctx = SigCtx::new();
     let point = load_pk(pk)?;
     let sig = decode_signature(signature, encoding)?;
@@ -123,6 +125,13 @@ pub fn verify_with_id_and_policy(
         Ok(false) => Ok(false),
         Err(_) => Ok(false),
     }
+}
+
+fn require_nonempty_user_id(user_id: &str) -> Result<()> {
+    if user_id.is_empty() {
+        return Err(Error::invalid_param("SM2 user id must be non-empty"));
+    }
+    Ok(())
 }
 
 pub(crate) fn signature_is_high_s(sig: &Signature) -> bool {

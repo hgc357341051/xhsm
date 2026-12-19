@@ -19,7 +19,7 @@ cargo build -p xhsm --release
 
 ```bash
 php -d extension=./target/release/libxhsm.so -r 'echo xhsm_version();'
-# 1.2.3
+# 1.2.4
 ```
 
 Workspace crates:
@@ -47,11 +47,13 @@ $pt = $sk->decrypt($ct);
 
 echo Xhsm\Sm3::hash('abc');
 
-$key = Xhsm\Sm4Key::import('HEX', $keyHex);
+$key = Xhsm\Sm4Key::import('BINARY', $keyBin); // prefer BINARY; HEX needs allow_hex_keys=1
 $iv  = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM);
 $ct  = $key->encrypt($iv, 'payload');           // default GCM
 $pt  = $key->decrypt($iv, $ct);
 ```
+
+Hardened prod: `xhsm.allow_hex_keys=0` + Base64/file BINARY bootstrap — see [`docs/migration-v1.1.md`](docs/migration-v1.1.md).
 
 IDE stubs: [`stubs/xhsm.php`](stubs/xhsm.php).
 
@@ -64,7 +66,7 @@ IDE stubs: [`stubs/xhsm.php`](stubs/xhsm.php).
 | Contract | Rule |
 | --- | --- |
 | Business data | PHP binary strings |
-| Key import | `import('HEX', …)` / `fromHex` → opaque handle |
+| Key import | Prefer `import('BINARY', …)`; HEX/`fromHex` gated by `xhsm.allow_hex_keys` |
 | Ciphertext / sig / digest | Wire encoding (default hex) |
 | Decrypt | binary |
 | Verify fail | `false`; auth fail → `ERR_AUTH` |

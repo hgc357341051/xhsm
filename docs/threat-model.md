@@ -1,6 +1,6 @@
 # Threat model (short)
 
-## In scope (1.2.3+)
+## In scope (1.2.4+)
 
 - Integrity of SM2-PKE via C3 check (`ERR_AUTH` on tamper)
 - No padding-oracle detail on CBC/ECB decrypt failures (blurred message)
@@ -10,7 +10,8 @@
 - Keys zeroized in Rust newtypes; PKE KDF / shared-secret coords / candidate plaintext wiped on fail paths; never echo keys in tests/logs
 - PHP FFI panic boundary: Rust panics on crypto entry points map to `ERR_INTERNAL` (do not abort the worker)
 - Opaque `Sm2PrivateKey` / `Sm4Key` are the only crypto entry points; prefer `export(Encoding::BINARY)`; HEX/`toHex` are explicit boundary calls; serialize/`__debugInfo` redact or deny
-- Production may set `xhsm.allow_hex_keys=0` (php.ini SYSTEM) to **deny** HEX import/export/`toHex`/`fromHex`
+- Production may set `xhsm.allow_hex_keys=0` (php.ini SYSTEM) to **deny** HEX import/export/`toHex`/`fromHex`; bootstrap via BINARY file or Base64→BINARY
+- SM2 public keys validated **on-curve at import** (off-curve rejected as `InvalidKey`)
 - SM2 verify: invalid signature → `false`; unparseable wire encoding → `ERR_DECODE` (verify path; decrypt blurs)
 - SM2 sign **and** verify default **low-s** (PHP + `xhsm-verify`); pass `PERMISSIVE` only for legacy high-s peers; unknown JS policy **throws**
 - SM2-PKE decrypt accepts GmSSL-style leading `04` C1 via dual-try (canonical 64B preferred)
@@ -22,7 +23,7 @@
 - Feature `sm4-gcm` is a no-op alias (GCM is always compiled in)
 - Windows builds may need nightly (`abi_vectorcall`); see `.cargo/config.toml`
 - Zend-string key material may linger in the PHP allocator until overwritten — application must not log keys; do not cache handles keyed by hex material; prefer env-name caches / BINARY import
-- Experimental `xhsm.scrub_zend_strings=1` best-effort wipes **unique non-interned** strings after key copy; COW / shared / interned buffers are **not** wiped (often no-op under normal call ABI)
+- Experimental `xhsm.scrub_zend_strings=1` best-effort wipes **unique non-interned** strings after key copy; COW / shared / interned buffers are **not** wiped (often no-op under normal call ABI / `getenv`); Base64-decode temp buffers are more likely scrubbable
 - `export`/`toHex` re-inject secrets onto the PHP heap by design (explicit boundary); BINARY reduces printable hex residency vs HEX; `toHex()` emits `E_USER_DEPRECATED`
 - SM4-CTR has no integrity (use GCM for authenticated encryption)
 - Dual-try GmSSL C1 may take a second decrypt attempt when CT starts with `0x04` (timing not claimed constant)

@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.2.4 — Post-1.2.3 deep-dig hardening
+
+Remaining vulns/bugs + prod HEX-deny path after 1.2.3. No R14/R16. Breaking if you rely on accepting off-curve SM2 public keys at import.
+
+### Fixed
+
+- SM2 public key **on-curve validation at import** (off-curve / malformed → `InvalidKey`)
+- Dual-try GmSSL C1: extra short-prefix negative test (no panic / false accept)
+- ASN.1 PKE decrypt no longer re-enters GmSSL dual-try (fixed-C1 only after pack)
+- SM4-GCM decrypt mirrors encrypt size caps (CT / AAD); empty SM2 `user_id` rejected
+
+### Added
+
+- Profile `key_encoding` (`HEX` \| `BASE64` \| `BINARY`) + PKE `c1Prefix` / `c1_prefix` bools
+- Examples prod path for `xhsm.allow_hex_keys=0`: `_shared` / FastAdmin / Symfony BASE64→BINARY bootstrap + one-shot HEX→BINARY helpers
+- Migration recipe for HEX deny + Base64 env / secret-file BINARY
+
+### Docs
+
+- Threat model / interop / migration / FastAdmin README for HEX=0 prod path and Zend scrub realism
+
 ## 1.2.3 — Post-1.2.2 deep-dig hardening
 
 Residual vulns/bugs + PHP/native crypto interop after 1.2.2. No R14/R16. Breaking if you rely on HEX keys with `xhsm.allow_hex_keys=0`.

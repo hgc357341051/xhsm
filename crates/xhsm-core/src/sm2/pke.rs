@@ -190,6 +190,8 @@ pub fn with_uncompressed_c1_prefix(ciphertext: &[u8], mode: Sm2CipherMode) -> Re
             if ciphertext.len() < MIN_CIPHER_LEN {
                 return Err(Error::decode("SM2 ciphertext too short"));
             }
+            // Caller must pass canonical 64B-C1 wire (not already prefixed).
+            // Cannot detect double-prefix via leading 0x04 — X may start with 0x04.
             let mut out = Vec::with_capacity(1 + ciphertext.len());
             out.push(0x04);
             out.extend_from_slice(ciphertext);
@@ -281,7 +283,8 @@ fn decrypt_asn1(sk: &Sm2PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>> {
     packed.extend_from_slice(&c1);
     packed.extend_from_slice(&c3);
     packed.extend_from_slice(&c2);
-    decrypt(sk, &packed, Sm2CipherMode::C1C3C2)
+    // Fixed C1 only — do not re-enter GmSSL dual-try on reconstructed wire.
+    decrypt_fixed_c1(sk, &packed, Sm2CipherMode::C1C3C2)
 }
 
 /// Public decrypt entry that routes ASN.1 safely (no upstream unwrap panic).

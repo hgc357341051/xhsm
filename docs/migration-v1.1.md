@@ -7,12 +7,42 @@ Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and m
 | 1.1 Wire | Optional `wire => BINARY` / `BASE64_URL`; SM4/SM2-PKE ciphertext `wire` (IV hex) |
 | Export | Prefer `$key->export(Encoding::BINARY)`; HEX for env bootstrap; `toHex()` → `E_USER_DEPRECATED` |
 | HEX gate | Prod may set `xhsm.allow_hex_keys=0` in `php.ini` (SYSTEM) to deny HEX import/export |
-| Zend scrub | Optional `xhsm.scrub_zend_strings=1` — experimental; often no-op under COW |
-| Profile | Unknown keys / wrong-typed values throw; `kind` accepted as alias of `alg`; **no** `format`+`sig`/`wire` mix |
+| Prod HEX=0 | Prefer env `key_encoding=BASE64` (Base64 of raw key bytes) or file BINARY; one-shot migrate while HEX still allowed |
+| Zend scrub | Optional `xhsm.scrub_zend_strings=1` — experimental; often no-op under COW; BASE64→decode can yield a unique buffer scrub can wipe |
+| Profile | Unknown keys / wrong-typed values throw; `kind` accepted as alias of `alg`; **no** `format`+`sig`/`wire` mix; optional `key_encoding`, PKE `c1Prefix` |
 | Options | `format` ≡ `fmt`; `user_id` ≡ `userId`; mixed welded+orthogonal rejected; PKE `c1Prefix` for GmSSL peers |
 | Decrypt | PHP maps wire+malformed+auth (+ SM4 IV) failures to `ERR_AUTH`; PKE accepts optional leading `04` C1 |
+| Public key | Off-curve / malformed points rejected at **import** (≥ 1.2.4) |
 | JS | Prefer `{ sig, wire }` (defaults DER×HEX); **LowS** + `LOW-S`; unknown policy throws; peer `sm-crypto` ^0.5 |
-| Examples | `_shared` fingerprint cache; FastAdmin caches by env name + forwards `wire` |
-| Version | `xhsm_version()` → `1.2.3` |
+| Examples | `_shared` / FastAdmin / Symfony support HEX\|BASE64\|BINARY bootstrap |
+| Version | `xhsm_version()` → `1.2.4` |
+
+## Hardened prod: `xhsm.allow_hex_keys=0`
+
+1. **Migrate once** (HEX still allowed):
+
+```php
+$skBin = Xhsm\Sm2PrivateKey::import('HEX', getenv('XHSM_SK'))->export('BINARY');
+// Prefer file: file_put_contents('/run/secrets/xhsm_sk', $skBin);
+// Or env-safe: putenv('XHSM_SK=' . base64_encode($skBin));
+```
+
+2. **Runtime** with HEX denied:
+
+```ini
+; php.ini (SYSTEM)
+xhsm.allow_hex_keys = 0
+; optional experimental
+; xhsm.scrub_zend_strings = 1
+```
+
+```php
+// Base64 env → BINARY import (examples/_shared + FastAdmin key_encoding=BASE64)
+$sk = Xhsm\Sm2PrivateKey::import('BINARY', base64_decode(getenv('XHSM_SK'), true));
+// or file:
+$sk = Xhsm\Sm2PrivateKey::import('BINARY', file_get_contents('/run/secrets/xhsm_sk'));
+```
+
+FastAdmin: set `'key_encoding' => 'BASE64'` on profiles and store Base64 of raw keys in `.env`.
 
 Full backlog: [`design-v1.1.md`](./design-v1.1.md).
