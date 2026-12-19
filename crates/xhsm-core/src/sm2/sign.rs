@@ -111,16 +111,95 @@ pub fn verify_with_id_and_policy(
     require_nonempty_user_id(user_id)?;
     let ctx = SigCtx::new();
     let point = load_pk(pk)?;
+    verify_one(&ctx, &point, data, signature, user_id, encoding, policy)
+}
+
+/// Verify many `(data, signature)` pairs with one public key.
+///
+/// Reuses `SigCtx` and the loaded public point (fewer allocs than N×[`verify`]).
+/// Each item returns `Ok(true/false)` semantics independently; the first
+/// unparseable signature / bad key aborts the whole batch with `Err`.
+pub fn verify_many(
+    pk: &Sm2PublicKey,
+    items: &[(&[u8], &[u8])],
+    encoding: SigEncoding,
+    policy: Sm2SigPolicy,
+) -> Result<Vec<bool>> {
+    verify_many_with_id(pk, items, DEFAULT_USER_ID, encoding, policy)
+}
+
+pub fn verify_many_with_id(
+    pk: &Sm2PublicKey,
+    items: &[(&[u8], &[u8])],
+    user_id: &str,
+    encoding: SigEncoding,
+    policy: Sm2SigPolicy,
+) -> Result<Vec<bool>> {
+    require_nonempty_user_id(user_id)?;
+    let ctx = SigCtx::new();
+    let point = load_pk(pk)?;
+    let mut out = Vec::with_capacity(items.len());
+    for (data, signature) in items {
+        out.push(verify_one(
+            &ctx, &point, data, signature, user_id, encoding, policy,
+        )?);
+    }
+    Ok(out)
+}
+
+/// Sign many messages with one private key (shared `SigCtx` + sk/pk load).
+pub fn sign_many(
+    sk: &Sm2PrivateKey,
+    messages: &[&[u8]],
+    encoding: SigEncoding,
+    policy: Sm2SigPolicy,
+) -> Result<Vec<Vec<u8>>> {
+    sign_many_with_id(sk, messages, DEFAULT_USER_ID, encoding, policy)
+}
+
+pub fn sign_many_with_id(
+    sk: &Sm2PrivateKey,
+    messages: &[&[u8]],
+    user_id: &str,
+    encoding: SigEncoding,
+    policy: Sm2SigPolicy,
+) -> Result<Vec<Vec<u8>>> {
+    require_nonempty_user_id(user_id)?;
+    let ctx = SigCtx::new();
+    let sk_n = load_sk(sk)?;
+    let pk = ctx
+        .pk_from_sk(&sk_n)
+        .map_err(|_| Error::invalid_key("invalid SM2 private key"))?;
+    let mut out = Vec::with_capacity(messages.len());
+    for data in messages {
+        let digest = ctx
+            .hash(user_id, &pk, data)
+            .map_err(|_| Error::invalid_param("SM2 user id / hash failed"))?;
+        let sig = sign_raw_with_policy(&ctx, &digest, &sk_n, policy)?;
+        out.push(encode_signature(&sig, encoding)?);
+    }
+    Ok(out)
+}
+
+fn verify_one(
+    ctx: &SigCtx,
+    point: &libsm::sm2::ecc::Point,
+    data: &[u8],
+    signature: &[u8],
+    user_id: &str,
+    encoding: SigEncoding,
+    policy: Sm2SigPolicy,
+) -> Result<bool> {
     let sig = decode_signature(signature, encoding)?;
     if policy == Sm2SigPolicy::LowS && signature_is_high_s(&sig) {
         return Ok(false);
     }
     let digest = ctx
-        .hash(user_id, &point, data)
+        .hash(user_id, point, data)
         .map_err(|_| Error::invalid_param("SM2 user id / hash failed"))?;
     // Cryptographic reject → Ok(false). Only unparseable input / bad keys are Err
     // (B-59: callers must distinguish format errors from invalid signatures).
-    match ctx.verify_raw(&digest, &point, &sig) {
+    match ctx.verify_raw(&digest, point, &sig) {
         Ok(true) => Ok(true),
         Ok(false) => Ok(false),
         Err(_) => Ok(false),

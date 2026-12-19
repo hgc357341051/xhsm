@@ -94,6 +94,34 @@ pub trait Sm2Engine {
         ct: &[u8],
         mode: Sm2CipherMode,
     ) -> Result<Vec<u8>>;
+
+    /// Batch verify; default loops [`Self::verify_with_opts`].
+    fn verify_many(
+        &self,
+        pk: &Sm2PublicKey,
+        items: &[(&[u8], &[u8])],
+        opts: Sm2SignOpts<'_>,
+    ) -> Result<Vec<bool>> {
+        let mut out = Vec::with_capacity(items.len());
+        for (data, signature) in items {
+            out.push(self.verify_with_opts(pk, data, signature, opts)?);
+        }
+        Ok(out)
+    }
+
+    /// Batch sign; default loops [`Self::sign_with_opts`].
+    fn sign_many(
+        &self,
+        sk: &Sm2PrivateKey,
+        messages: &[&[u8]],
+        opts: Sm2SignOpts<'_>,
+    ) -> Result<Vec<Vec<u8>>> {
+        let mut out = Vec::with_capacity(messages.len());
+        for data in messages {
+            out.push(self.sign_with_opts(sk, data, opts)?);
+        }
+        Ok(out)
+    }
 }
 
 /// Production engine: libsm ECC + in-crate PKE (feature `engine-libsm`, default).
@@ -158,5 +186,29 @@ impl Sm2Engine for DefaultSm2Engine {
         mode: Sm2CipherMode,
     ) -> Result<Vec<u8>> {
         sm2::decrypt_auto(sk, ct, mode)
+    }
+
+    fn verify_many(
+        &self,
+        pk: &Sm2PublicKey,
+        items: &[(&[u8], &[u8])],
+        opts: Sm2SignOpts<'_>,
+    ) -> Result<Vec<bool>> {
+        if opts.user_id.is_empty() {
+            return Err(crate::Error::invalid_param("SM2 user id must be non-empty"));
+        }
+        sm2::verify_many_with_id(pk, items, opts.user_id, opts.encoding, opts.policy)
+    }
+
+    fn sign_many(
+        &self,
+        sk: &Sm2PrivateKey,
+        messages: &[&[u8]],
+        opts: Sm2SignOpts<'_>,
+    ) -> Result<Vec<Vec<u8>>> {
+        if opts.user_id.is_empty() {
+            return Err(crate::Error::invalid_param("SM2 user id must be non-empty"));
+        }
+        sm2::sign_many_with_id(sk, messages, opts.user_id, opts.encoding, opts.policy)
     }
 }

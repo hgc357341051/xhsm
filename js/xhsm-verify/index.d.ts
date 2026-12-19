@@ -23,6 +23,17 @@ export declare function verifySignature(
   publicKey: string,
   options?: VerifyOptions
 ): boolean
+
+/** Batch verify with one public key / options; returns parallel booleans. */
+export declare function verifyMany(
+  items: Array<{
+    msg: string | Uint8Array | ArrayBuffer | ArrayLike<number>
+    sig: string | Uint8Array | ArrayBuffer | ArrayLike<number>
+  }>,
+  publicKey: string,
+  options?: VerifyOptions
+): boolean[]
+
 export declare function base64ToHex(base64: string): string
 export declare function hexToBase64(hex: string): string
 export declare function base64UrlToHex(b64url: string): string

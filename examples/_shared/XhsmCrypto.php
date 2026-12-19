@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Shared thin helper for xhsm 1.3.2+ — bootstrap import once, reuse opaque handles.
+ * Shared thin helper for xhsm ≥ 1.3.3 — bootstrap import once, reuse opaque handles.
  * Not a Packagist SDK. Framework examples require this file.
  *
  * Do **not** cache handles keyed by key hex (hex would linger as array keys in
@@ -22,6 +22,8 @@ final class XhsmCrypto
     private static ?string $skFp = null;
     private static ?\Xhsm\Sm2PublicKey $pk = null;
     private static ?string $pkFp = null;
+    private static ?\Xhsm\Sm4Key $sm4 = null;
+    private static ?string $sm4Fp = null;
 
     /**
      * Import (or reuse) a private key.
@@ -59,6 +61,25 @@ final class XhsmCrypto
             self::$pkFp = $fp;
         }
         return self::$pk;
+    }
+
+    /**
+     * Import (or reuse) an SM4 key.
+     *
+     * @param string $material HEX text, raw BINARY bytes, or Base64 of raw bytes
+     * @param string $encoding HEX | BINARY | BASE64
+     */
+    public static function sm4Key(
+        string $material,
+        string $encoding = 'BASE64'
+    ): \Xhsm\Sm4Key {
+        $enc = strtoupper($encoding);
+        $fp = hash('sha256', $enc . "\0" . $material);
+        if (self::$sm4 === null || self::$sm4Fp !== $fp) {
+            self::$sm4 = self::importSm4($material, $enc);
+            self::$sm4Fp = $fp;
+        }
+        return self::$sm4;
     }
 
     /**
@@ -110,6 +131,82 @@ final class XhsmCrypto
         ];
     }
 
+    /**
+     * @param string|\Xhsm\Sm2PublicKey $pk
+     * @param list<string> $bodies
+     * @param list<string> $sigs
+     * @param array<string,mixed> $opts
+     * @return list<bool>
+     */
+    public static function verifyMany(
+        string|\Xhsm\Sm2PublicKey $pk,
+        array $bodies,
+        array $sigs,
+        array $opts = [],
+        string $encoding = 'BASE64'
+    ): array {
+        $key = $pk instanceof \Xhsm\Sm2PublicKey ? $pk : self::publicKey($pk, $encoding);
+        return $key->verifyMany($bodies, $sigs, self::withSignDefaults($opts));
+    }
+
+    /**
+     * @param string|\Xhsm\Sm2PublicKey $pk
+     * @param array<string,mixed> $opts mode / wire / c1Prefix
+     */
+    public static function encryptSm2(
+        string|\Xhsm\Sm2PublicKey $pk,
+        string $plaintext,
+        array $opts = [],
+        string $encoding = 'BASE64'
+    ): string {
+        $key = $pk instanceof \Xhsm\Sm2PublicKey ? $pk : self::publicKey($pk, $encoding);
+        return $key->encrypt($plaintext, $opts);
+    }
+
+    /**
+     * @param string|\Xhsm\Sm2PrivateKey $sk
+     * @param array<string,mixed> $opts
+     */
+    public static function decryptSm2(
+        string|\Xhsm\Sm2PrivateKey $sk,
+        string $ciphertext,
+        array $opts = [],
+        string $encoding = 'BASE64'
+    ): string {
+        $key = $sk instanceof \Xhsm\Sm2PrivateKey ? $sk : self::privateKey($sk, $encoding);
+        return $key->decrypt($ciphertext, $opts);
+    }
+
+    /**
+     * @param string|\Xhsm\Sm4Key $key
+     * @param array<string,mixed> $opts mode / aad / wire (default GCM × HEX)
+     */
+    public static function encryptSm4(
+        string|\Xhsm\Sm4Key $key,
+        string $ivHex,
+        string $plaintext,
+        array $opts = [],
+        string $encoding = 'BASE64'
+    ): string {
+        $k = $key instanceof \Xhsm\Sm4Key ? $key : self::sm4Key($key, $encoding);
+        return $k->encrypt($ivHex, $plaintext, $opts);
+    }
+
+    /**
+     * @param string|\Xhsm\Sm4Key $key
+     * @param array<string,mixed> $opts
+     */
+    public static function decryptSm4(
+        string|\Xhsm\Sm4Key $key,
+        string $ivHex,
+        string $ciphertext,
+        array $opts = [],
+        string $encoding = 'BASE64'
+    ): string {
+        $k = $key instanceof \Xhsm\Sm4Key ? $key : self::sm4Key($key, $encoding);
+        return $k->decrypt($ivHex, $ciphertext, $opts);
+    }
+
     /** One-shot: HEX material → BINARY bytes (for file / Base64 env). Requires allow_hex_keys=1. */
     public static function hexSkToBinary(string $skHex): string
     {
@@ -150,6 +247,21 @@ final class XhsmCrypto
             'HEX' => \Xhsm\Sm2PublicKey::import(\Xhsm\Encoding::HEX, $material),
             'BINARY' => \Xhsm\Sm2PublicKey::import(\Xhsm\Encoding::BINARY, $material),
             'BASE64' => \Xhsm\Sm2PublicKey::import(
+                \Xhsm\Encoding::BINARY,
+                self::b64($material)
+            ),
+            default => throw new \InvalidArgumentException(
+                'encoding must be HEX, BINARY, or BASE64'
+            ),
+        };
+    }
+
+    private static function importSm4(string $material, string $encoding): \Xhsm\Sm4Key
+    {
+        return match ($encoding) {
+            'HEX' => \Xhsm\Sm4Key::import(\Xhsm\Encoding::HEX, $material),
+            'BINARY' => \Xhsm\Sm4Key::import(\Xhsm\Encoding::BINARY, $material),
+            'BASE64' => \Xhsm\Sm4Key::import(
                 \Xhsm\Encoding::BINARY,
                 self::b64($material)
             ),

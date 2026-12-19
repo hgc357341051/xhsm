@@ -14,7 +14,7 @@ mod tests;
 pub use keygen::{generate_keypair, KeyPair};
 pub use pke::{decrypt, decrypt_auto, encrypt, with_uncompressed_c1_prefix};
 pub use sign::{
-    sign, sign_with_id, sign_with_id_and_policy, sign_with_policy, verify, verify_with_id,
-    verify_with_id_and_policy, verify_with_policy, DEFAULT_SIGN_POLICY, DEFAULT_USER_ID,
-    DEFAULT_VERIFY_POLICY,
+    sign, sign_many, sign_many_with_id, sign_with_id, sign_with_id_and_policy, sign_with_policy,
+    verify, verify_many, verify_many_with_id, verify_with_id, verify_with_id_and_policy,
+    verify_with_policy, DEFAULT_SIGN_POLICY, DEFAULT_USER_ID, DEFAULT_VERIFY_POLICY,
 };

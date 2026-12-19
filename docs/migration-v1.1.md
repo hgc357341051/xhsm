@@ -1,4 +1,4 @@
-# Migrating 1.0 / 1.1 → 1.2.x / 1.3.2
+# Migrating 1.0 / 1.1 → 1.2.x / 1.3.x
 
 Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and mixed-format reject.
 
@@ -17,8 +17,9 @@ Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and m
 | JS | Prefer `{ sig, wire }` (defaults DER×HEX); **LowS** + `LOW-S`; unknown policy throws; peer `sm-crypto` ^0.5 |
 | Examples | `_shared` / FastAdmin / Symfony support HEX\|BASE64\|BINARY bootstrap |
 | Backends (1.3) | Cargo `engine-libsm` **default on**; `engine-rustcrypto` **default off** (Rust `Sm2Engine` only). PHP Binary/Wire unchanged |
-| Version | `xhsm_version()` → `1.3.2` |
+| Version | `xhsm_version()` → `1.3.3` |
 | SM9 (1.3.1+) | Still **off** unless `--features sm9`. Opaque in-memory handles (libsmx); no 0.1 tempfile PEM. Profile `sm9_sign` / `sm9_enc` only when feature on. Decrypt ErrorKind blurred (≥1.3.2). |
+| 1.3.3 expand | `Sm4Gcm` encrypt stream; `signMany` / `verifyMany`; Profile `alg()`/`get()`; `_shared` SM4/PKE; JS `verifyMany` + Sig×Wire matrix vector |
 
 ## Hardened prod: `xhsm.allow_hex_keys=0`
 

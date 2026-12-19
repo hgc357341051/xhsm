@@ -11,6 +11,8 @@ use crate::error::{Error, Result};
 use crate::format::Sm4Mode;
 use crate::keys::Sm4Key;
 
+pub use gcm::GcmEncryptStream;
+
 type Sm4EcbEnc = ecb::Encryptor<Sm4Cipher>;
 type Sm4EcbDec = ecb::Decryptor<Sm4Cipher>;
 type Sm4CbcEnc = cbc::Encryptor<Sm4Cipher>;
@@ -53,13 +55,23 @@ impl CtrStream {
         })
     }
 
-    /// Apply keystream in-place to a chunk (XOR). Returns the same bytes transformed.
+    /// Apply keystream to a chunk (XOR). Allocates a new buffer.
     pub fn update(&mut self, data: &[u8]) -> Vec<u8> {
-        use ctr::cipher::StreamCipher;
         let mut buf = data.to_vec();
-        self.cipher.apply_keystream(&mut buf);
+        self.update_inplace(&mut buf);
         buf
     }
+
+    /// Apply keystream in place (no allocation).
+    pub fn update_inplace(&mut self, data: &mut [u8]) {
+        use ctr::cipher::StreamCipher;
+        self.cipher.apply_keystream(data);
+    }
+}
+
+/// Open an incremental SM4-GCM encrypt stream (AAD fixed at construction).
+pub fn gcm_encrypt_stream(key: &Sm4Key, iv: &[u8], aad: &[u8]) -> Result<GcmEncryptStream> {
+    GcmEncryptStream::new(key.as_bytes(), iv, aad)
 }
 
 /// Generate a random IV / nonce for the given mode (hex-ready raw bytes).
@@ -315,6 +327,59 @@ mod tests {
         // Decrypt with a fresh stream
         let mut dec = CtrStream::new(&key, &iv).unwrap();
         assert_eq!(dec.update(&streamed), pt);
+    }
+
+    #[test]
+    fn ctr_update_inplace_no_extra_alloc_semantics() {
+        let key = Sm4Key::from_hex("0123456789abcdeffedcba9876543210").unwrap();
+        let iv = [3u8; 16];
+        let mut buf = b"inplace-ctr".to_vec();
+        let expected = {
+            let mut s = CtrStream::new(&key, &iv).unwrap();
+            s.update(&buf)
+        };
+        let mut s = CtrStream::new(&key, &iv).unwrap();
+        s.update_inplace(&mut buf);
+        assert_eq!(buf, expected);
+    }
+
+    #[test]
+    fn gcm_stream_matches_oneshot_chunked() {
+        let key = Sm4Key::from_hex("0123456789abcdeffedcba9876543210").unwrap();
+        let iv = [0u8; 12];
+        let aad = b"aad-stream";
+        let pt = b"gcm streaming payload across weird chunk sizes!!";
+        let opts = Sm4Options {
+            mode: Sm4Mode::Gcm,
+            allow_insecure_ecb: false,
+        };
+        let oneshot = encrypt(&key, &iv, pt, opts, aad).unwrap();
+
+        let mut stream = gcm_encrypt_stream(&key, &iv, aad).unwrap();
+        let mut out = Vec::new();
+        // Uneven chunks to stress GHASH partial-block buffering.
+        out.extend_from_slice(&stream.update(&pt[..1]).unwrap());
+        out.extend_from_slice(&stream.update(&pt[1..17]).unwrap());
+        out.extend_from_slice(&stream.update(&pt[17..]).unwrap());
+        let tag = stream.finalize().unwrap();
+        out.extend_from_slice(&tag);
+        assert_eq!(out, oneshot);
+        assert_eq!(decrypt(&key, &iv, &out, opts, aad).unwrap(), pt);
+    }
+
+    #[test]
+    fn gcm_stream_empty_plaintext() {
+        let key = Sm4Key::from_hex("0123456789abcdeffedcba9876543210").unwrap();
+        let iv = [7u8; 12];
+        let opts = Sm4Options {
+            mode: Sm4Mode::Gcm,
+            allow_insecure_ecb: false,
+        };
+        let oneshot = encrypt(&key, &iv, b"", opts, b"a").unwrap();
+        let mut stream = gcm_encrypt_stream(&key, &iv, b"a").unwrap();
+        let mut out = stream.update(b"").unwrap();
+        out.extend_from_slice(&stream.finalize().unwrap());
+        assert_eq!(out, oneshot);
     }
 
     #[test]

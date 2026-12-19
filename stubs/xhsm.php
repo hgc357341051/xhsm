@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.3.2 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.3.3 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -90,6 +90,12 @@ namespace Xhsm {
         public function toHex(): string {}
         /** @param array<string,mixed>|null $options sig, wire, policy, userId */
         public function sign(string $data, ?array $options = null): string {}
+        /**
+         * @param list<string> $messages
+         * @param array<string,mixed>|null $options
+         * @return list<string>
+         */
+        public function signMany(array $messages, ?array $options = null): array {}
         /** @param array<string,mixed>|null $options mode, wire (default Hex); leading 04 C1 accepted */
         public function decrypt(string $ciphertext, ?array $options = null): string {}
     }
@@ -106,6 +112,13 @@ namespace Xhsm {
         public function encrypt(string $data, ?array $options = null): string {}
         /** @param array<string,mixed>|null $options sig, wire, policy, userId */
         public function verify(string $data, string $signature, ?array $options = null): bool {}
+        /**
+         * @param list<string> $messages
+         * @param list<string> $signatures
+         * @param array<string,mixed>|null $options
+         * @return list<bool>
+         */
+        public function verifyMany(array $messages, array $signatures, ?array $options = null): array {}
     }
 
     class Sm4Key
@@ -118,6 +131,8 @@ namespace Xhsm {
         public function toHex(): string {}
         /** Incremental SM4-CTR from opaque key + hex IV. */
         public function ctrStream(string $ivHex): Sm4Ctr {}
+        /** Incremental SM4-GCM encrypt; AAD fixed at open. Tag via Sm4Gcm::finalize(). */
+        public function gcmEncryptStream(string $ivHex, ?string $aad = null): Sm4Gcm {}
         /** @param array<string,mixed>|null $options mode, aad, allowInsecureEcb, wire (default mode GCM, wire Hex) */
         public function encrypt(string $ivHex, string $data, ?array $options = null): string {}
         public function decrypt(string $ivHex, string $data, ?array $options = null): string {}
@@ -158,6 +173,15 @@ namespace Xhsm {
         public function update(string $data): string {}
     }
 
+    /** Incremental SM4-GCM encrypt. Wire blob = concat(update chunks) ‖ finalize() tag. */
+    class Sm4Gcm
+    {
+        /** @return string binary ciphertext chunk */
+        public function update(string $data): string {}
+        /** @return string binary 16-byte tag */
+        public function finalize(): string {}
+    }
+
     /**
      * Validated profile snapshot. Does not read env — import keys in userland.
      * With feature sm9: alg sm9_sign / sm9_enc also accepted.
@@ -166,6 +190,11 @@ namespace Xhsm {
     {
         /** @param array<string,mixed> $options */
         public static function fromArray(array $options): self {}
+        public function alg(): string {}
+        /** @return list<string> */
+        public function keys(): array {}
+        public function get(string $key): ?string {}
+        public function getBool(string $key): ?bool {}
     }
 
     /**

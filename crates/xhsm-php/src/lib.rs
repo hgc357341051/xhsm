@@ -3,7 +3,7 @@
 //! xhsm 1.3 PHP extension — key-centric Binary-first bindings over `xhsm-core`.
 //!
 //! Public surface: opaque keys, Sig/Wire/Encoding, Profile (unknown-key reject),
-//! Sm3/Sm4 helpers, Sm4Ctr streaming + `xhsm_version()`.
+//! Sm3/Sm4 helpers, Sm4Ctr / Sm4Gcm streaming + `xhsm_version()`.
 //! Optional Cargo feature `sm9` registers `Xhsm\Sm9*` (default off).
 
 use ext_php_rs::prelude::*;
@@ -36,7 +36,7 @@ use profile::Profile;
 use sm2::Sm2;
 use sm3::Sm3;
 use sm3_hasher::Sm3Hasher;
-use sm4::{Sm4, Sm4Ctr};
+use sm4::{Sm4, Sm4Ctr, Sm4Gcm};
 
 #[php_function]
 pub fn xhsm_version() -> String {
@@ -58,6 +58,7 @@ pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
         .class::<Sm3Hasher>()
         .class::<Sm4>()
         .class::<Sm4Ctr>()
+        .class::<Sm4Gcm>()
         .class::<Sm2KeyPair>()
         .class::<Sm2PrivateKeyHandle>()
         .class::<Sm2PublicKeyHandle>()

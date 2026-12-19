@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.3.2') {
+if (xhsm_version() !== '1.3.3') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -186,6 +186,31 @@ if (strpos((string) $kindProf, 'sm4') === false) {
     fail('kind alias for alg');
 }
 ok('Profile kind→alg alias');
+
+if ($kindProf->alg() !== 'sm4' || $kindProf->get('mode') !== 'GCM') {
+    fail('Profile alg()/get()');
+}
+ok('Profile alg/get');
+
+$msgs = ['a', 'b', 'c'];
+$sigs = $sk->signMany($msgs);
+$okAll = $pk->verifyMany($msgs, $sigs);
+if ($okAll !== [true, true, true]) {
+    fail('signMany/verifyMany');
+}
+ok('SM2 signMany/verifyMany');
+
+$ivGs = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM);
+$gcm = $sm4k->gcmEncryptStream($ivGs, 'aad');
+$c1 = $gcm->update('hel');
+$c2 = $gcm->update('lo');
+$tag = $gcm->finalize();
+$wire = $c1 . $c2 . $tag;
+if ($sm4k->decrypt($ivGs, $wire, ['wire' => Xhsm\Wire::BINARY, 'aad' => 'aad']) !== 'hello') {
+    fail('Sm4Gcm stream vs one-shot decrypt');
+}
+ok('Sm4Gcm encrypt stream');
+
 
 $exp = $sk->export(Xhsm\Encoding::HEX);
 if (!is_string($exp) || strlen($exp) !== 64) {

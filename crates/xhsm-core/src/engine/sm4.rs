@@ -2,7 +2,7 @@
 
 use crate::format::Sm4Mode;
 use crate::keys::Sm4Key;
-use crate::sm4::{self, Sm4Options};
+use crate::sm4::{self, CtrStream, GcmEncryptStream, Sm4Options};
 use crate::Result;
 
 pub trait Sm4Engine {
@@ -25,6 +25,21 @@ pub trait Sm4Engine {
         opts: Sm4Options,
         aad: &[u8],
     ) -> Result<Vec<u8>>;
+
+    /// Incremental CTR (encrypt ≡ decrypt).
+    fn ctr_stream(&self, key: &Sm4Key, iv: &[u8]) -> Result<CtrStream> {
+        CtrStream::new(key, iv)
+    }
+
+    /// Incremental GCM encrypt (AAD fixed at open); decrypt stays one-shot.
+    fn gcm_encrypt_stream(
+        &self,
+        key: &Sm4Key,
+        iv: &[u8],
+        aad: &[u8],
+    ) -> Result<GcmEncryptStream> {
+        sm4::gcm_encrypt_stream(key, iv, aad)
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy)]

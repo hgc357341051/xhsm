@@ -214,6 +214,56 @@ console.log('--- DER trailing garbage → LowS parse fail → false ---')
   check('DER+trailing under LOW_S → false', ok, false)
 }
 
+// ---------- 10. one-signature Sig×Wire matrix + verifyMany ----------
+console.log('--- wire matrix (one signature) + verifyMany ---')
+{
+  const { verifyMany } = require('../web.js')
+  const matrix = require('../../../tests/vectors/sm2_sig_wire_matrix.json')
+  const mPk = matrix.public_key
+  const mData = matrix.data
+  const cases = [
+    ['DER', 'HEX', matrix.der_hex],
+    ['DER', 'BASE64', matrix.der_base64],
+    ['DER', 'BASE64URL', matrix.der_base64url],
+    ['RAW', 'HEX', matrix.raw_hex],
+    ['RAW', 'BASE64', matrix.raw_base64],
+    ['RAW', 'BASE64URL', matrix.raw_base64url],
+  ]
+  for (const [sig, wire, payload] of cases) {
+    const ok = verifySignature(mData, payload, mPk, { sig, wire })
+    check(`matrix ${sig}×${wire} → true`, ok, true)
+  }
+  const derBin = Buffer.from(matrix.der_hex, 'hex')
+  const rawBin = Buffer.from(matrix.raw_hex, 'hex')
+  check(
+    'matrix DER×BINARY → true',
+    verifySignature(mData, derBin, mPk, { sig: 'DER', wire: 'BINARY' }),
+    true
+  )
+  check(
+    'matrix RAW×BINARY → true',
+    verifySignature(mData, rawBin, mPk, { sig: 'RAW', wire: 'BINARY' }),
+    true
+  )
+
+  const batch = verifyMany(
+    [
+      { msg: mData, sig: matrix.der_hex },
+      { msg: mData + 'x', sig: matrix.der_hex },
+      { msg: mData, sig: matrix.raw_hex },
+    ],
+    mPk,
+    { sig: 'DER', wire: 'HEX' }
+  )
+  // third item is RAW hex under DER options → false
+  check('verifyMany [true,false,false]', JSON.stringify(batch), JSON.stringify([true, false, false]))
+  const batchRaw = verifyMany([{ msg: mData, sig: matrix.raw_hex }], mPk, {
+    sig: 'RAW',
+    wire: 'HEX',
+  })
+  check('verifyMany RAW → [true]', JSON.stringify(batchRaw), JSON.stringify([true]))
+}
+
 // ---------- 总结 ----------
 const total = pass + fail
 console.log('-----')
