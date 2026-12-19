@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.0 — R14 pluggable crypto backends
+
+Cargo features for swappable SM2 engines. PHP Binary / Wire / SigPolicy contracts unchanged. No R16 SM9.
+
+### Added
+
+- Feature `engine-libsm` (**default on**): documents production SM2 path (libsm + `DefaultSm2Engine`)
+- Feature `engine-rustcrypto` (**default off**): `RustCryptoSm2Engine` (`sm2` 0.14) with xhsm wire (64B C1, DER/RAW, LowS re-roll)
+- `Sm2SignOpts` / `Sm2EncryptOpts` on `Sm2Engine` (user id, policy, optional C1 `0x04` prefix)
+- CI: clippy + tests with `--features engine-rustcrypto`
+- Cross-backend sign / PKE roundtrip unit tests when the feature is enabled
+
+### Docs
+
+- `design-v1.1` R14 marked done; migration / interop / README backend table
+
 ## 1.2.5 — Post-1.2.4 deep-dig hardening
 
 Residual vulns/bugs + PHP/native crypto interop after 1.2.4. No R14/R16.

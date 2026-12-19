@@ -1,4 +1,4 @@
-# Migrating 1.0 / 1.1 → 1.2.x
+# Migrating 1.0 / 1.1 → 1.2.x / 1.3.0
 
 Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and mixed-format reject.
 
@@ -16,7 +16,8 @@ Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and m
 | HMAC | Prefer `Sm3::hmacVerify` (constant-time) over string `==` |
 | JS | Prefer `{ sig, wire }` (defaults DER×HEX); **LowS** + `LOW-S`; unknown policy throws; peer `sm-crypto` ^0.5 |
 | Examples | `_shared` / FastAdmin / Symfony support HEX\|BASE64\|BINARY bootstrap |
-| Version | `xhsm_version()` → `1.2.5` |
+| Backends (1.3) | Cargo `engine-libsm` **default on**; `engine-rustcrypto` **default off** (Rust `Sm2Engine` only). PHP Binary/Wire unchanged |
+| Version | `xhsm_version()` → `1.3.0` |
 
 ## Hardened prod: `xhsm.allow_hex_keys=0`
 

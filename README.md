@@ -2,7 +2,7 @@
 
 Rust + [ext-php-rs](https://github.com/davidcole1340/ext-php-rs) PHP extension for **SM2 / SM3 / SM4** (pure Rust; no runtime link to system OpenSSL).
 
-**Version 1.2** is key-centric Binary-first: opaque keys, `Sig` × `Wire`, explicit `export`, hardened Profile, SM4-CTR streaming, `xhsm-verify` Sig×Wire. See [`docs/design-v1.1.md`](docs/design-v1.1.md), [`docs/migration-v1.1.md`](docs/migration-v1.1.md).
+**Version 1.3** is key-centric Binary-first: opaque keys, `Sig` × `Wire`, explicit `export`, hardened Profile, SM4-CTR streaming, pluggable SM2 backends (`engine-libsm` default / `engine-rustcrypto` off), `xhsm-verify` Sig×Wire. See [`docs/design-v1.1.md`](docs/design-v1.1.md), [`docs/migration-v1.1.md`](docs/migration-v1.1.md).
 
 ## Requirements
 
@@ -19,7 +19,7 @@ cargo build -p xhsm --release
 
 ```bash
 php -d extension=./target/release/libxhsm.so -r 'echo xhsm_version();'
-# 1.2.5
+# 1.3.0
 ```
 
 Workspace crates:
@@ -29,7 +29,7 @@ Workspace crates:
 | `xhsm-core` | Pure Rust primitives (`cargo test -p xhsm-core`) |
 | `xhsm` (`crates/xhsm-php`) | Thin PHP cdylib |
 
-Cargo features (default **off**): `sm9`, `ecb`. `sm4-gcm` is a no-op alias (GCM is always built; hand-rolled + KAT-locked).
+Cargo features: `engine-libsm` (**default on**), `engine-rustcrypto` (default **off**, Rust `Sm2Engine` only). Also default-off: `sm9`, `ecb`. `sm4-gcm` is a no-op alias (GCM is always built; hand-rolled + KAT-locked).
 
 ## Quick start (key-centric)
 
@@ -57,7 +57,7 @@ Hardened prod: `xhsm.allow_hex_keys=0` + Base64/file BINARY bootstrap — see [`
 
 IDE stubs: [`stubs/xhsm.php`](stubs/xhsm.php).
 
-## Public API (1.2)
+## Public API (1.3)
 
 `Xhsm\Sm2` (constants + `generateKeyPair`), `Sm2KeyPair`, `Sm2PrivateKey`, `Sm2PublicKey`, `Sm4Key`, `Sm3`, `Sm3Hasher`, `Sm4` (constants + `generateIv`/`nonce`/`ctrStream`), `Sm4Ctr`, `Sig`, `Wire`, `Encoding`, `Profile`, `Codec`, `Exception`, `xhsm_version()`.
 

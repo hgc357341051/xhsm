@@ -1,6 +1,6 @@
 # xhsm design v1.1 — deeper redesign after 1.0.0
 
-> **Status:** **1.1.0** (R1–R6) + **1.2.0** (R7–R13, R15) on main path; R14/R16 deferred.  
+> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14 backends); R16 SM9 still deferred.  
 > **Baseline:** PHP **1.0.0** on `main` (PR #12) implements design-v1 D1–D5 / Phase C.  
 > **Constraints:** Binary-first; no Scenario revival; no fake anti-RE; opaque keys; KATs stay green.
 
@@ -57,7 +57,7 @@ Still refuse: Scenario, Packagist framework SDKs, string obfuscation “anti-RE�
 | R11 | JS: Sig×Wire + Base64Url/Binary + LowS; CI runs tests | Soft | **Done in 1.2.0** (legacy format kept) |
 | R12 | `examples/_shared`; stop per-call hex import in helpers | Docs | **Done in 1.2.0** |
 | R13 | Extract `kat/`; unify dual SM3 digesters | None | **Done in 1.2.0** |
-| R14 | Real backend features (`engine-libsm` / rustcrypto) | Feature | Deferred (toolchain) |
+| R14 | Real backend features (`engine-libsm` / rustcrypto) | Feature | **Done in 1.3.0** (`engine-libsm` default; `engine-rustcrypto` off) |
 | R15 | Remove or quarantine `docs/archive/trae` | Docs | **Done in 1.2.0** (quarantine) |
 | R16 | SM9 in-memory only, default off | Feature | Skipped |
 | — | Scenario / fake anti-RE / official Packagist SDKs | — | **Permanent no** |
@@ -85,7 +85,7 @@ Still refuse: Scenario, Packagist framework SDKs, string obfuscation “anti-RE�
 1. **1.2 security surface:** R8 export gating, R9 Profile unknown keys, finish R10.  
 2. **Interop:** R11 JS + CI.  
 3. **Hygiene:** R7 split, R12 `_shared`, R13 `kat/`, R15 archive.  
-4. **Backends:** R14 when a second implementation is real.
+4. **Backends:** R14 landed in 1.3.0 — see §6.
 
 ---
 
@@ -99,3 +99,17 @@ Still refuse: Scenario, Packagist framework SDKs, string obfuscation “anti-RE�
 | — | No required code change if you keep defaults |
 
 Full table lands in CHANGELOG / a short `migration-v1.1` note with the impl PR.
+
+---
+
+## 6. Backends (R14 / 1.3.0)
+
+| Feature | Default | Effect |
+|---------|---------|--------|
+| `engine-libsm` | **on** | SM2 free functions + `DefaultSm2Engine` (libsm ECC + in-crate PKE) |
+| `engine-rustcrypto` | **off** | Adds `RustCryptoSm2Engine` (`sm2` 0.14); inject via `Sm2Engine` |
+
+- SM3/SM4 already use RustCrypto crates; not switched by these features.
+- PHP / Binary / Wire / SigPolicy contracts unchanged; production path stays libsm unless an app injects the RustCrypto engine.
+- `engine-rustcrypto` needs a recent rustc (elliptic-curve 0.14 / MSRV ~1.87+). CI runs both feature sets on `stable`.
+- Engine traits expose `Sm2SignOpts` / `Sm2EncryptOpts` (user id, LowS, optional C1 `0x04` prefix).

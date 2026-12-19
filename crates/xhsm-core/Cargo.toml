@@ -7,7 +7,17 @@ description = "Pure-Rust SM2/SM3/SM4 primitives for xhsm (no PHP bindings)"
 repository.workspace = true
 
 [features]
-default = []
+# Documented default: SM2 free functions + Default*Engine use libsm ECC.
+# SM3/SM4 already use RustCrypto crates regardless of these features.
+default = ["engine-libsm"]
+# Marker + (today) required path for production SM2. Kept as a named feature so
+# `--no-default-features --features engine-rustcrypto` can opt into the alternate
+# engine without implying libsm is "the only" backend forever.
+engine-libsm = []
+# Alternate SM2 Engine trait impl (RustCrypto `sm2` 0.14). Default-off.
+# Does not change PHP free-function defaults unless callers inject the engine.
+# Requires a recent rustc (elliptic-curve 0.14 / MSRV ~1.87+).
+engine-rustcrypto = ["dep:sm2-rc"]
 # SM9 stays off until an in-memory key path exists (no tempfile, no panic-as-API).
 sm9 = []
 # Historical alias — GCM is always compiled in; kept so old feature lines still resolve.
@@ -33,6 +43,7 @@ ecb = { workspace = true }
 ctr = { workspace = true }
 ghash = { workspace = true }
 getrandom = { workspace = true }
+sm2-rc = { workspace = true, optional = true }
 
 [dev-dependencies]
 hex = { workspace = true }
