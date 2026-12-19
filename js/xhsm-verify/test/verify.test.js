@@ -16,13 +16,13 @@ const { verifySignature } = require('../web.js')
 const vectors = require('./vectors.json')
 
 const { public_key: PK, data } = vectors
-const SIGS = {
-  'der-hex':    vectors.der_hex,
-  'raw-hex':    vectors.raw_hex,
-  'der-base64': vectors.der_base64,
-  'raw-base64': vectors.raw_base64,
-}
-const FORMATS = Object.keys(SIGS)
+const CASES = [
+  { name: 'DER×HEX', key: 'der-hex', sig: 'DER', wire: 'HEX', body: vectors.der_hex },
+  { name: 'RAW×HEX', key: 'raw-hex', sig: 'RAW', wire: 'HEX', body: vectors.raw_hex },
+  { name: 'DER×BASE64', key: 'der-base64', sig: 'DER', wire: 'BASE64', body: vectors.der_base64 },
+  { name: 'RAW×BASE64', key: 'raw-base64', sig: 'RAW', wire: 'BASE64', body: vectors.raw_base64 },
+]
+const SIGS = Object.fromEntries(CASES.map((c) => [c.key, c.body]))
 
 let pass = 0
 let fail = 0
@@ -64,19 +64,19 @@ console.log('===== verify.test 开始 =====')
 console.log(`  publicKey: ${PK.slice(0, 16)}...(${PK.length} hex chars)`)
 console.log(`  data: ${JSON.stringify(data)}`)
 
-// ---------- 1. 4 个 format 正确签名验签 → true ----------
-console.log('--- 4 个 format 正确签名验签 → true ---')
-for (const fmt of FORMATS) {
-  const ok = verifySignature(data, SIGS[fmt], PK, { format: fmt })
-  check(`正确签名 format=${fmt} → true`, ok, true)
+// ---------- 1. 4 个 sig×wire 正确签名验签 → true ----------
+console.log('--- 4 个 sig×wire 正确签名验签 → true ---')
+for (const c of CASES) {
+  const ok = verifySignature(data, c.body, PK, { sig: c.sig, wire: c.wire })
+  check(`正确签名 ${c.name} → true`, ok, true)
 }
 
-// ---------- 2. 篡改 msg（末尾加 'x'）→ 4 个 format 全部 false ----------
-console.log('--- 篡改 msg（data 末尾加 "x"）→ 4 个 format 全部 false ---')
+// ---------- 2. 篡改 msg（末尾加 'x'）→ 4 个编码全部 false ----------
+console.log('--- 篡改 msg（data 末尾加 "x"）→ 4 个编码全部 false ---')
 const tamperedMsg = data + 'x'
-for (const fmt of FORMATS) {
-  const ok = verifySignature(tamperedMsg, SIGS[fmt], PK, { format: fmt })
-  check(`篡改 msg format=${fmt} → false`, ok, false)
+for (const c of CASES) {
+  const ok = verifySignature(tamperedMsg, c.body, PK, { sig: c.sig, wire: c.wire })
+  check(`篡改 msg ${c.name} → false`, ok, false)
 }
 
 // ---------- 3. 篡改 sig（修改签名 s 值字节）→ 4 个 format 全部 false ----------
@@ -84,39 +84,40 @@ for (const fmt of FORMATS) {
 // 仅改"首字符"或中部 tag 字节不会改变解析出的 r/s，DER 仍会验过。
 // 因此改为修改签名末尾 s 值内的一个字符（见 tamperPayloadChar），对 4 种 format 都能可靠
 // 改变 s → 验签失败；同时避开 base64 末尾的 '=' padding。
-console.log('--- 篡改 sig（修改签名末尾 s 值字节）→ 4 个 format 全部 false ---')
-for (const fmt of FORMATS) {
-  const badSig = tamperPayloadChar(SIGS[fmt])
-  const ok = verifySignature(data, badSig, PK, { format: fmt })
-  check(`篡改 sig format=${fmt} → false`, ok, false)
+console.log('--- 篡改 sig（修改签名末尾 s 值字节）→ 4 个编码全部 false ---')
+for (const c of CASES) {
+  const badSig = tamperPayloadChar(c.body)
+  const ok = verifySignature(data, badSig, PK, { sig: c.sig, wire: c.wire })
+  check(`篡改 sig ${c.name} → false`, ok, false)
 }
 
 // ---------- 4. 自定义 userId：错误 userId 验签 → false ----------
 console.log("--- 自定义 userId：错误 userId '0000000000000000' 验签 → false ---")
 {
   const ok = verifySignature(data, SIGS['der-hex'], PK, {
-    format: 'der-hex',
+    sig: 'DER',
+    wire: 'HEX',
     userId: '0000000000000000',
   })
   check("错误 userId '0000000000000000' → false", ok, false)
 }
 
-// ---------- 5. 非法 format 抛 Error ----------
-console.log('--- 非法 format 抛 Error ---')
+// ---------- 5. legacy format 抛 Error ----------
+console.log('--- legacy format 抛 Error ---')
 {
   let threw = false
   let thrownIsError = false
   try {
-    verifySignature(data, SIGS['der-hex'], PK, { format: 'invalid-format' })
+    verifySignature(data, SIGS['der-hex'], PK, { format: 'der-hex' })
   } catch (e) {
     threw = true
     thrownIsError = e instanceof Error
   }
-  check('非法 format 抛 Error', threw && thrownIsError, true)
+  check('legacy format 抛 Error', threw && thrownIsError, true)
 }
 
-// ---------- 6. sig×wire (1.2) 与 legacy format 等价 ----------
-console.log('--- sig×wire 等价于 format ---')
+// ---------- 6. sig×wire 矩阵 ----------
+console.log('--- sig×wire 矩阵 ---')
 {
   const ok = verifySignature(data, SIGS['der-hex'], PK, { sig: 'DER', wire: 'HEX' })
   check('sig=DER wire=HEX → true', ok, true)
@@ -181,13 +182,13 @@ console.log('--- defaults / TypedArray msg / BASE64URL+BINARY ---')
   const okBin = verifySignature(data, derBin, PK, { sig: 'DER', wire: 'BINARY' })
   check('BINARY wire → true', okBin, true)
 
-  let mixThrew = false
+  let legacyThrew = false
   try {
     verifySignature(data, SIGS['der-hex'], PK, { format: 'der-hex', wire: 'HEX' })
   } catch (_) {
-    mixThrew = true
+    legacyThrew = true
   }
-  check('mixed format+wire throws', mixThrew, true)
+  check('legacy format throws', legacyThrew, true)
 
   let emptyUidThrew = false
   try {

@@ -1,6 +1,6 @@
 # xhsm design v1.1 — deeper redesign after 1.0.0
 
-> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14) + **1.3.1** (R16 SM9) + **1.3.2** (deep-dig) + **1.3.3** (GCM stream / batch / ergonomics) + **1.4.0** (opts-first SM2 / PKE caps / Engine bridge) + **1.5.0** (shared wire / SM4 caps / Engine bridges).  
+> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14) + **1.3.1** (R16 SM9) + **1.3.2** (deep-dig) + **1.3.3** (GCM stream / batch / ergonomics) + **1.4.0** (opts-first SM2 / PKE caps / Engine bridge) + **1.5.0** (shared wire / SM4 caps / Engine bridges) + **1.6.0** (Engine opts / Format hard-remove / SM4 AAD·stream caps).  
 > **Baseline:** PHP **1.0.0** on `main` (PR #12) implements design-v1 D1–D5 / Phase C.  
 > **Constraints:** Binary-first; no Scenario revival; no fake anti-RE; opaque keys; KATs stay green.
 
@@ -115,3 +115,4 @@ Full table lands in CHANGELOG / a short `migration-v1.1` note with the impl PR.
 - Engine traits expose `Sm2SignOpts` / `Sm2EncryptOpts` (user id, LowS, optional C1 `0x04` prefix).
 - **1.4.0:** option bags live in `sm2` (engine re-exports); free functions are opts-first; PHP bridge calls `DefaultSm2Engine`; PKE/SM9 size caps (1 MiB).
 - **1.5.0:** shared `sm2::wire` for libsm + RustCrypto; SM4 one-shot 16 MiB cap; PHP SM3/SM4/SM9 via `Default*Engine`; `Format` soft-deprecated; batch shorts encoding-only.
+- **1.6.0:** `Sm2Engine` encoding-only shorts + `decrypt_with_opts(Sm2EncryptOpts)`; `Format` hard-removed; SM4 AAD 16 MiB + stream 256 MiB; no `sm4-gcm` feature.

@@ -1,6 +1,6 @@
-# Interop notes (xhsm 1.5.0)
+# Interop notes (xhsm 1.6.0)
 
-Workspace **1.5.0**: shared `sm2::wire` (libsm + RustCrypto); SM4 one-shot capped at **16 MiB**; PHP SM3/SM4/SM9 via `Default*Engine`. PHP wire contracts unchanged from 1.4.x.
+Workspace **1.6.0**: `Format` removed; `sig`+`wire` only; SM4 AAD capped at **16 MiB** (streams **256 MiB**); `Sm2Engine` opts-first. PHP options reject legacy `fmt`/`format`.
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
@@ -47,20 +47,18 @@ Do **not** `bin2hex` business data before encrypt / hash / sign.
 | **DER** | PHP ✓ · JS ✓ · `_shared` default | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ |
 | **RAW** | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ |
 
-PHP options: `sig` + `wire`, or legacy combined `fmt` / `format` (`DER_HEX`, …).  
-**Do not mix** welded `format`/`fmt` with orthogonal `sig`/`wire` (rejected).  
-JS (`xhsm-verify`): prefer `{ sig, wire }` (default DER×HEX when omitted); legacy `format` still OK alone.  
+PHP / JS options: **`sig` + `wire` only** (legacy welded `fmt`/`format` removed in 1.6.0).  
 Default **LowS** on sign **and** verify (PHP + JS); aliases `LOW-S` / `LEGACY`; unknown policy throws in JS; use `policy => PERMISSIVE` for legacy high-s peers.  
 Peer: `sm-crypto` **^0.5.0** (0.3.x has DSA forgery + weak-RNG advisories).
 
-### Format map (old Scenario / Signature)
+### Format map (old Scenario / Signature → Sig×Wire)
 
-| Old | PHP options | JS (`xhsm-verify`) |
-| --- | --- | --- |
-| s2 / Finance / Government | `sig=DER, wire=HEX` | `der-hex` or `{sig:'DER',wire:'HEX'}` |
-| s3 / Payment / Uniapp | `sig=RAW, wire=HEX` | `raw-hex` |
-| s4 / MiniProgram | `sig=DER, wire=BASE64` | `der-base64` |
-| Web | `sig=RAW, wire=BASE64` | `raw-base64` |
+| Old | PHP / JS options |
+| --- | --- |
+| s2 / Finance / Government | `sig=DER, wire=HEX` |
+| s3 / Payment / Uniapp | `sig=RAW, wire=HEX` |
+| s4 / MiniProgram | `sig=DER, wire=BASE64` |
+| Web | `sig=RAW, wire=BASE64` |
 
 ---
 

@@ -42,7 +42,9 @@ impl Sm4 {
     }
 
     /// Create an incremental SM4-CTR cipher (encrypt ≡ decrypt).
-    /// Prefer `Sm4Key::ctrStream` (opaque key). Hex key path respects `xhsm.allow_hex_keys`.
+    ///
+    /// **Deprecated path:** prefer `Sm4Key::ctrStream` (opaque key). Hex key path
+    /// respects `xhsm.allow_hex_keys` and remains for bootstrap only.
     #[php(name = "ctrStream")]
     pub fn ctr_stream(key_hex: String, iv_hex: String) -> Result<Sm4Ctr, PhpException> {
         Sm4Ctr::from_hex(key_hex, iv_hex)
@@ -149,7 +151,7 @@ impl Sm4Ctr {
 
     /// XOR keystream over a binary chunk; returns binary.
     pub fn update(&mut self, data: PhpBytes) -> Result<PhpBytes, PhpException> {
-        guard(|| Ok(PhpBytes(self.inner.update(data.as_slice()))))
+        guard(|| Ok(PhpBytes(self.inner.update(data.as_slice()).map_err(map_err)?)))
     }
 }
 

@@ -13,8 +13,8 @@ function createVerify(sm2) {
   /**
    * Verify an xhsm SM2 signature.
    *
-   * Preferred (1.2+): `{ sig: 'DER'|'RAW', wire: 'HEX'|'BASE64'|'BASE64URL'|'BINARY', policy?, userId? }`
-   * Legacy: `{ format: 'der-hex'|'raw-hex'|'der-base64'|'raw-base64' }`
+   * Options: `{ sig: 'DER'|'RAW', wire: 'HEX'|'BASE64'|'BASE64URL'|'BINARY', policy?, userId? }`
+   * Legacy welded `format` tokens were removed in 1.6.0 — use sig+wire.
    *
    * Default (empty / omitted options): DER × HEX, policy LOW_S — matches PHP xhsm.
    *
@@ -134,53 +134,33 @@ function normalizeMsg(msg) {
 }
 
 function resolveEncoding(options) {
-  const hasFmt = options.format != null && options.format !== ''
-  const hasOrtho = options.sig != null || options.wire != null
-  if (hasFmt && hasOrtho) {
-    throw new Error('do not mix format with sig/wire; pick one vocabulary')
+  if (options.format != null && options.format !== '') {
+    throw new Error('legacy options.format removed; use sig+wire')
   }
 
-  if (hasOrtho) {
-    const sig = String(options.sig || 'DER').toUpperCase()
-    const wire = String(options.wire || 'HEX').toUpperCase().replace(/_/g, '')
-    const isDer = sig === 'DER'
-    if (!isDer && sig !== 'RAW') {
-      throw new Error("options.sig must be 'DER' or 'RAW'")
-    }
-    const w =
-      wire === 'HEX'
-        ? 'HEX'
-        : wire === 'BASE64' || wire === 'B64'
-          ? 'BASE64'
-          : wire === 'BASE64URL' || wire === 'B64URL'
-            ? 'BASE64URL'
-            : wire === 'BINARY' || wire === 'RAWBYTES'
-              ? 'BINARY'
-              : null
-    if (!w) throw new Error('options.wire must be HEX|BASE64|BASE64URL|BINARY')
-    return { isDer, wire: w }
-  }
-
-  if (!hasFmt) {
+  if (options.sig == null && options.wire == null) {
     // Match PHP defaults: DER × HEX.
     return { isDer: true, wire: 'HEX' }
   }
 
-  const format = options.format
-  switch (format) {
-    case 'der-hex':
-      return { isDer: true, wire: 'HEX' }
-    case 'raw-hex':
-      return { isDer: false, wire: 'HEX' }
-    case 'der-base64':
-      return { isDer: true, wire: 'BASE64' }
-    case 'raw-base64':
-      return { isDer: false, wire: 'BASE64' }
-    default:
-      throw new Error(
-        "options.format must be 'der-hex'|'raw-hex'|'der-base64'|'raw-base64' (or use sig+wire)"
-      )
+  const sig = String(options.sig || 'DER').toUpperCase()
+  const wire = String(options.wire || 'HEX').toUpperCase().replace(/_/g, '')
+  const isDer = sig === 'DER'
+  if (!isDer && sig !== 'RAW') {
+    throw new Error("options.sig must be 'DER' or 'RAW'")
   }
+  const w =
+    wire === 'HEX'
+      ? 'HEX'
+      : wire === 'BASE64' || wire === 'B64'
+        ? 'BASE64'
+        : wire === 'BASE64URL' || wire === 'B64URL'
+          ? 'BASE64URL'
+          : wire === 'BINARY' || wire === 'RAWBYTES'
+            ? 'BINARY'
+            : null
+  if (!w) throw new Error('options.wire must be HEX|BASE64|BASE64URL|BINARY')
+  return { isDer, wire: w }
 }
 
 function normalizeHex(hex) {

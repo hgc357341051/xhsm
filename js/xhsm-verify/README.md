@@ -17,16 +17,12 @@ npm install sm-crypto            # web / Node
 ```js
 const { verifySignature } = require('xhsm-verify/web');
 
-// Preferred (1.2+)
 const ok = verifySignature(
   'hello',
   sig,
   '04....',
   { sig: 'DER', wire: 'HEX', policy: 'LOW_S', userId: '1234567812345678' }
 );
-
-// Legacy combined format still accepted
-verifySignature(msg, sig, pk, { format: 'der-hex' });
 ```
 
 `wire`: `HEX` | `BASE64` | `BASE64URL` | `BINARY`  

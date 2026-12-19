@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.6.0 — Third-pass pros/cons (Engine opts, Format hard-remove, SM4 AAD/stream caps)
+
+Thin/hard/composable pass after 1.5.0. Binary-first; no Scenario; no fake anti-RE.
+**Breaking for Rust** `Sm2Engine` shorts / `decrypt_with_opts` opts bag / `Format` removed; profile/PHP/JS reject legacy `fmt`/`format`.
+
+### Changed (breaking Rust / soft PHP·JS)
+
+- **`Sm2Engine` opts-first:** trait shorts match free encoding-only defaults; `decrypt_with_opts` takes `Sm2EncryptOpts` (mode only on decrypt)
+- **`Format` removed:** profile / PHP / JS accept `sig`+`wire` only (welded tokens rejected)
+- **SM4 GCM AAD + inner caps** aligned to 16 MiB one-shot; CTR/GCM streams capped at **256 MiB**
+- **`CtrStream::update` / `update_inplace` → `Result`** (stream oversize → `InvalidParam`)
+- Removed no-op feature `sm4-gcm`; removed public `generate_iv_hex`
+
+### Added / hardened
+
+- Wipe-on-drop for GCM keystream buffers (`j0` / counter / `ks_block`)
+- PHP `Sm3::hasher` / `Sm2::generateKeyPair` via `Default*Engine`; HEX `Sm4::ctrStream` documented as bootstrap-only
+
+### Docs
+
+- design-v1.1 / interop / migration / threat-model / README / stubs; JS package **1.6.0**
+
 ## 1.5.0 — Second-pass pros/cons (shared wire, SM4 caps, Engine bridges)
 
 Thin/hard/composable pass after 1.4.0. Binary-first; no Scenario; no fake anti-RE. **Breaking for Rust** short batch signatures / removed `decrypt_auto` / soft-deprecated `Format`; PHP options surface unchanged.

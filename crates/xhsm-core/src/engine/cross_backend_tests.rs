@@ -59,7 +59,7 @@ fn rustcrypto_pke_decrypt_on_libsm_wire() {
         .unwrap();
     assert_ne!(ct.first(), Some(&0x04));
     let out = lib
-        .decrypt_with_opts(&kp.private_key, &ct, Sm2CipherMode::C1C3C2)
+        .decrypt_with_opts(&kp.private_key, &ct, Sm2EncryptOpts { mode: Sm2CipherMode::C1C3C2, uncompressed_c1_prefix: false })
         .unwrap();
     assert_eq!(out, pt);
 }
@@ -74,7 +74,7 @@ fn libsm_pke_decrypt_on_rustcrypto() {
         .encrypt_with_opts(&kp.public_key, pt, Sm2EncryptOpts::default())
         .unwrap();
     let out = rc
-        .decrypt_with_opts(&kp.private_key, &ct, Sm2CipherMode::C1C3C2)
+        .decrypt_with_opts(&kp.private_key, &ct, Sm2EncryptOpts { mode: Sm2CipherMode::C1C3C2, uncompressed_c1_prefix: false })
         .unwrap();
     assert_eq!(out, pt);
 }
@@ -91,14 +91,14 @@ fn cross_pke_c1c2c3_both_directions() {
     let kp_lib = lib.generate_keypair().unwrap();
     let ct = rc.encrypt_with_opts(&kp_lib.public_key, pt, opts).unwrap();
     assert_eq!(
-        lib.decrypt_with_opts(&kp_lib.private_key, &ct, opts.mode)
+        lib.decrypt_with_opts(&kp_lib.private_key, &ct, opts)
             .unwrap(),
         pt
     );
     let kp_rc = rc.generate_keypair().unwrap();
     let ct = lib.encrypt_with_opts(&kp_rc.public_key, pt, opts).unwrap();
     assert_eq!(
-        rc.decrypt_with_opts(&kp_rc.private_key, &ct, opts.mode)
+        rc.decrypt_with_opts(&kp_rc.private_key, &ct, opts)
             .unwrap(),
         pt
     );
@@ -116,14 +116,14 @@ fn cross_pke_asn1_both_directions() {
     let kp_lib = lib.generate_keypair().unwrap();
     let ct = rc.encrypt_with_opts(&kp_lib.public_key, pt, opts).unwrap();
     assert_eq!(
-        lib.decrypt_with_opts(&kp_lib.private_key, &ct, opts.mode)
+        lib.decrypt_with_opts(&kp_lib.private_key, &ct, opts)
             .unwrap(),
         pt
     );
     let kp_rc = rc.generate_keypair().unwrap();
     let ct = lib.encrypt_with_opts(&kp_rc.public_key, pt, opts).unwrap();
     assert_eq!(
-        rc.decrypt_with_opts(&kp_rc.private_key, &ct, opts.mode)
+        rc.decrypt_with_opts(&kp_rc.private_key, &ct, opts)
             .unwrap(),
         pt
     );
@@ -142,7 +142,7 @@ fn cross_pke_gmssl_c1_prefix_both_directions() {
     let ct = rc.encrypt_with_opts(&kp_lib.public_key, pt, opts).unwrap();
     assert_eq!(ct.first(), Some(&0x04));
     assert_eq!(
-        lib.decrypt_with_opts(&kp_lib.private_key, &ct, opts.mode)
+        lib.decrypt_with_opts(&kp_lib.private_key, &ct, opts)
             .unwrap(),
         pt
     );
@@ -150,7 +150,7 @@ fn cross_pke_gmssl_c1_prefix_both_directions() {
     let ct = lib.encrypt_with_opts(&kp_rc.public_key, pt, opts).unwrap();
     assert_eq!(ct.first(), Some(&0x04));
     assert_eq!(
-        rc.decrypt_with_opts(&kp_rc.private_key, &ct, opts.mode)
+        rc.decrypt_with_opts(&kp_rc.private_key, &ct, opts)
             .unwrap(),
         pt
     );

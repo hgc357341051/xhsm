@@ -1,8 +1,7 @@
 //! Profile schema validation (pure data — no env I/O).
 
 use crate::error::{Error, Result};
-#[allow(deprecated)]
-use crate::format::{Format, SigEncoding, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding};
+use crate::format::{SigEncoding, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding};
 use std::collections::BTreeMap;
 
 /// Allowed keys per `alg` (plus shared advisory env keys).
@@ -21,8 +20,6 @@ const SM2_SIGN_KEYS: &[&str] = &[
     "wire",
     "policy",
     "sigPolicy",
-    "fmt",
-    "format",
     "user_id",
     "userId",
     "sk_env",
@@ -232,8 +229,6 @@ fn validate_sm2_sign(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
         "wire",
         "policy",
         "sigPolicy",
-        "fmt",
-        "format",
         "user_id",
         "userId",
         "sk_env",
@@ -255,20 +250,6 @@ fn validate_sm2_sign(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
         .and_then(|v| v.as_str())
     {
         Sm2SigPolicy::parse(p)?;
-    }
-    let has_fmt = map.contains_key("fmt") || map.contains_key("format");
-    let has_ortho = map.contains_key("sig") || map.contains_key("wire");
-    if has_fmt && has_ortho {
-        return Err(Error::invalid_param(
-            "do not mix format/fmt with sig/wire; pick one vocabulary",
-        ));
-    }
-    if let Some(fmt) = map
-        .get("fmt")
-        .or_else(|| map.get("format"))
-        .and_then(|v| v.as_str())
-    {
-        Format::parse(fmt)?;
     }
     for k in ["user_id", "userId", "sk_env", "pk_env"] {
         if let Some(s) = map.get(k).and_then(|v| v.as_str()) {
@@ -430,13 +411,9 @@ mod tests {
     }
 
     #[test]
-    fn rejects_mixed_format_and_sig_wire() {
-        let m = str_map(&[
-            ("alg", "sm2_sign"),
-            ("format", "DER_HEX"),
-            ("sig", "DER"),
-            ("wire", "HEX"),
-        ]);
+    fn rejects_legacy_format_key() {
+        // Welded Format tokens removed in 1.6.0 — unknown key.
+        let m = str_map(&[("alg", "sm2_sign"), ("format", "DER_HEX")]);
         assert_eq!(
             validate(&m).unwrap_err().kind(),
             crate::error::ErrorKind::InvalidParam

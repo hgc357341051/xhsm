@@ -56,6 +56,6 @@ impl Sm3 {
 
     /// Create an incremental SM3 hasher (`update` + `digest`).
     pub fn hasher() -> Sm3Hasher {
-        Sm3Hasher::new()
+        Sm3Hasher::from_core(ENGINE.hasher())
     }
 }
