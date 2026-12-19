@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '0.2.4') {
+if (xhsm_version() !== '0.2.5') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -95,6 +95,16 @@ if (Xhsm\Sm4::decrypt($key, $iv, $ct4, Xhsm\Sm4::MODE_CBC) !== 'payload') {
     fail('SM4 CBC roundtrip');
 }
 ok('SM4 CBC');
+
+$ctOpts = Xhsm\Sm4::encryptWithOptions($key, $iv, 'payload', ['mode' => Xhsm\Sm4::MODE_CBC]);
+if (Xhsm\Sm4::decryptWithOptions($key, $iv, $ctOpts, ['mode' => Xhsm\Sm4::MODE_CBC]) !== 'payload') {
+    fail('SM4 options array');
+}
+$sigOpts = Xhsm\Sm2::signWithOptions($sk, 'hello', ['fmt' => Xhsm\Format::DER_HEX]);
+if (!Xhsm\Sm2::verifyWithOptions($pk, 'hello', $sigOpts, ['fmt' => Xhsm\Format::DER_HEX])) {
+    fail('SM2 options array');
+}
+ok('Options arrays');
 
 try {
     Xhsm\Sm4::encrypt($key, '', 'x', 'ECB');

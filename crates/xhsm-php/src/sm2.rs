@@ -1,11 +1,15 @@
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
+use ext_php_rs::types::ZendHashTable;
 use xhsm_core::codec;
 use xhsm_core::format::{Format as CoreFormat, Sm2CipherMode, Sm2SigPolicy};
 use xhsm_core::keys::{Sm2PrivateKey, Sm2PublicKey};
 use xhsm_core::sm2;
 
 use crate::exception::{guard, map_err};
+use crate::options::{
+    parse_sm2_cipher_mode, parse_sm2_sign_options, parse_sm2_verify_options, require_assoc,
+};
 
 #[php_class]
 #[php(name = "Xhsm\\Sm2")]
@@ -135,6 +139,97 @@ impl Sm2 {
             )
             .map_err(map_err)?;
             Ok(encode_wire(&sig, format))
+        })
+    }
+
+    /// Sign with options: `fmt`, `sigPolicy`, optional `userId`.
+    #[php(name = "signWithOptions")]
+    pub fn sign_with_options(
+        private_key: String,
+        data: String,
+        options: &ZendHashTable,
+    ) -> Result<String, PhpException> {
+        guard(|| {
+            require_assoc(options).map_err(map_err)?;
+            let parsed = parse_sm2_sign_options(options).map_err(map_err)?;
+            let sk = Sm2PrivateKey::from_hex(&private_key).map_err(map_err)?;
+            let encoding = parsed.fmt.sig_encoding();
+            let sig = if let Some(uid) = parsed.user_id {
+                sm2::sign_with_id_and_policy(
+                    &sk,
+                    data.as_bytes(),
+                    &uid,
+                    encoding,
+                    parsed.sig_policy,
+                )
+                .map_err(map_err)?
+            } else {
+                sm2::sign_with_policy(&sk, data.as_bytes(), encoding, parsed.sig_policy)
+                    .map_err(map_err)?
+            };
+            Ok(encode_wire(&sig, parsed.fmt))
+        })
+    }
+
+    /// Verify with options: `fmt`, `sigPolicy`, optional `userId`.
+    #[php(name = "verifyWithOptions")]
+    pub fn verify_with_options(
+        public_key: String,
+        data: String,
+        signature: String,
+        options: &ZendHashTable,
+    ) -> Result<bool, PhpException> {
+        guard(|| {
+            require_assoc(options).map_err(map_err)?;
+            let parsed = parse_sm2_verify_options(options).map_err(map_err)?;
+            let pk = Sm2PublicKey::from_hex(&public_key).map_err(map_err)?;
+            let sig = decode_wire(&signature, parsed.fmt).map_err(map_err)?;
+            let encoding = parsed.fmt.sig_encoding();
+            if let Some(uid) = parsed.user_id {
+                sm2::verify_with_id_and_policy(
+                    &pk,
+                    data.as_bytes(),
+                    &sig,
+                    &uid,
+                    encoding,
+                    parsed.sig_policy,
+                )
+                .map_err(map_err)
+            } else {
+                sm2::verify_with_policy(&pk, data.as_bytes(), &sig, encoding, parsed.sig_policy)
+                    .map_err(map_err)
+            }
+        })
+    }
+
+    #[php(name = "encryptWithOptions")]
+    pub fn encrypt_with_options(
+        public_key: String,
+        data: String,
+        options: &ZendHashTable,
+    ) -> Result<String, PhpException> {
+        guard(|| {
+            require_assoc(options).map_err(map_err)?;
+            let mode = parse_sm2_cipher_mode(options).map_err(map_err)?;
+            let pk = Sm2PublicKey::from_hex(&public_key).map_err(map_err)?;
+            let ct = sm2::encrypt(&pk, data.as_bytes(), mode).map_err(map_err)?;
+            Ok(codec::hex_encode(&ct))
+        })
+    }
+
+    #[php(name = "decryptWithOptions")]
+    pub fn decrypt_with_options(
+        private_key: String,
+        data: String,
+        options: &ZendHashTable,
+    ) -> Result<String, PhpException> {
+        guard(|| {
+            require_assoc(options).map_err(map_err)?;
+            let mode = parse_sm2_cipher_mode(options).map_err(map_err)?;
+            let sk = Sm2PrivateKey::from_hex(&private_key).map_err(map_err)?;
+            let ct = codec::hex_decode(&data).map_err(map_err)?;
+            let pt = sm2::decrypt_auto(&sk, &ct, mode).map_err(map_err)?;
+            Ok(unsafe { String::from_utf8_unchecked(pt) })
         })
     }
 

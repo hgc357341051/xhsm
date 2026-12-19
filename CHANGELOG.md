@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.5 — PHP options arrays
+
+### Added
+
+- `Sm4::encryptWithOptions` / `decryptWithOptions` — keys `mode`, `aad`, `allowInsecureEcb`
+- `Sm2::signWithOptions` / `verifyWithOptions` — keys `fmt`, `sigPolicy`, `userId`
+- `Sm2::encryptWithOptions` / `decryptWithOptions` — key `mode`
+
 ## 0.2.4 — SM3 incremental hasher
 
 ### Added

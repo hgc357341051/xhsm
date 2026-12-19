@@ -1,11 +1,13 @@
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
+use ext_php_rs::types::ZendHashTable;
 use xhsm_core::codec;
 use xhsm_core::format::Sm4Mode;
 use xhsm_core::keys::Sm4Key;
 use xhsm_core::sm4::{self, Sm4Options};
 
 use crate::exception::{guard, map_err};
+use crate::options::{parse_sm4_options, require_assoc, Sm4CryptoOptions};
 
 #[php_class]
 #[php(name = "Xhsm\\Sm4")]
@@ -79,6 +81,71 @@ impl Sm4 {
             let aad_bytes = aad.unwrap_or_default();
             let pt =
                 sm4::decrypt(&key, &iv_bytes, &ct, opts, aad_bytes.as_bytes()).map_err(map_err)?;
+            sm4::zeroize_iv(&mut iv_bytes);
+            Ok(unsafe { String::from_utf8_unchecked(pt) })
+        })
+    }
+
+    /// Encrypt with an options array: `mode`, `aad` (binary string), `allowInsecureEcb` (bool).
+    #[php(name = "encryptWithOptions")]
+    pub fn encrypt_with_options(
+        key: String,
+        iv: String,
+        data: String,
+        options: &ZendHashTable,
+    ) -> Result<String, PhpException> {
+        guard(|| {
+            require_assoc(options).map_err(map_err)?;
+            let parsed = parse_sm4_options(options).map_err(map_err)?;
+            let key = Sm4Key::from_hex(&key).map_err(map_err)?;
+            let mut iv_bytes = if iv.is_empty() {
+                Vec::new()
+            } else {
+                codec::hex_decode(&iv).map_err(map_err)?
+            };
+            let Sm4CryptoOptions {
+                mode,
+                aad,
+                allow_insecure_ecb,
+            } = parsed;
+            let opts = Sm4Options {
+                mode,
+                allow_insecure_ecb,
+            };
+            let ct = sm4::encrypt(&key, &iv_bytes, data.as_bytes(), opts, aad.as_bytes())
+                .map_err(map_err)?;
+            sm4::zeroize_iv(&mut iv_bytes);
+            Ok(codec::hex_encode(&ct))
+        })
+    }
+
+    #[php(name = "decryptWithOptions")]
+    pub fn decrypt_with_options(
+        key: String,
+        iv: String,
+        data: String,
+        options: &ZendHashTable,
+    ) -> Result<String, PhpException> {
+        guard(|| {
+            require_assoc(options).map_err(map_err)?;
+            let parsed = parse_sm4_options(options).map_err(map_err)?;
+            let key = Sm4Key::from_hex(&key).map_err(map_err)?;
+            let mut iv_bytes = if iv.is_empty() {
+                Vec::new()
+            } else {
+                codec::hex_decode(&iv).map_err(map_err)?
+            };
+            let ct = codec::hex_decode(&data).map_err(map_err)?;
+            let Sm4CryptoOptions {
+                mode,
+                aad,
+                allow_insecure_ecb,
+            } = parsed;
+            let opts = Sm4Options {
+                mode,
+                allow_insecure_ecb,
+            };
+            let pt = sm4::decrypt(&key, &iv_bytes, &ct, opts, aad.as_bytes()).map_err(map_err)?;
             sm4::zeroize_iv(&mut iv_bytes);
             Ok(unsafe { String::from_utf8_unchecked(pt) })
         })
