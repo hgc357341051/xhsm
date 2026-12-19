@@ -163,14 +163,8 @@ mod kat {
         let iv = [0u8; 12];
         let out = run_encrypt(&key, &iv, &[0u8; 16], b"");
         let (ct, tag) = split_ct_tag(&out);
-        assert_eq!(
-            hex::encode(ct),
-            "7de2aa7f1110188218063be1bfeb6d89"
-        );
-        assert_eq!(
-            hex::encode(tag),
-            "b851b5f39493752be508f1bb4482c557"
-        );
+        assert_eq!(hex::encode(ct), "7de2aa7f1110188218063be1bfeb6d89");
+        assert_eq!(hex::encode(tag), "b851b5f39493752be508f1bb4482c557");
     }
 
     #[test]
@@ -201,10 +195,7 @@ mod kat {
                 "a56834cbcf98c397b4024a2691233b8d"
             )
         );
-        assert_eq!(
-            hex::encode(tag),
-            "83de3541e4c2b58177e065a9bf7b62ec"
-        );
+        assert_eq!(hex::encode(tag), "83de3541e4c2b58177e065a9bf7b62ec");
 
         let sk = Sm4Key::from_bytes(&key).unwrap();
         let opts = Sm4Options {
