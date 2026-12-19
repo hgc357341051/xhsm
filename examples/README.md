@@ -16,5 +16,6 @@ examples/
 ```
 
 Pattern: `require` `examples/_shared/XhsmCrypto.php`, or call `Xhsm\Sm2` / `Sm3` / `Sm4` / `Sig` / `Wire` directly.  
-**FastAdmin:** named config profiles (`alg` / `sig` / `wire` / `mode`), not Scenario classes.  
+**FastAdmin:** named config profiles (`alg` / `sig` / `wire` / `mode` / `key_encoding`), not Scenario classes.  
+**HEX deny prod:** `_shared` / FastAdmin / Symfony accept `BASE64` or `BINARY` bootstrap — see `docs/migration-v1.1.md`.  
 Long-lived runtimes (Hyperf, webman, Octane): no process-global crypto registry; do not cache handles keyed by hex; SM9 stays feature-off.

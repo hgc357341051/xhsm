@@ -128,6 +128,29 @@ fn rejects_compressed_pubkey() {
 }
 
 #[test]
+fn rejects_off_curve_pubkey_at_import() {
+    // 04 || zeros — not on the SM2 curve.
+    let mut bad = vec![0x04];
+    bad.extend(std::iter::repeat_n(0u8, 64));
+    match Sm2PublicKey::from_uncompressed(&bad) {
+        Err(err) => assert_eq!(err.kind(), crate::error::ErrorKind::InvalidKey),
+        Ok(_) => panic!("expected off-curve public key rejected"),
+    }
+}
+
+#[test]
+fn gmssl_dual_try_does_not_accept_too_short_prefix() {
+    // 04 + fewer than MIN_CIPHER_LEN bytes must not dual-try into a panic/success.
+    let kp = generate_keypair().unwrap();
+    let short = vec![0x04u8; MIN_CIPHER_LEN]; // len == MIN, dual-try requires len > MIN
+    let err = decrypt_auto(&kp.private_key, &short, Sm2CipherMode::C1C3C2).unwrap_err();
+    assert!(matches!(
+        err.kind(),
+        crate::error::ErrorKind::Decode | crate::error::ErrorKind::Auth
+    ));
+}
+
+#[test]
 fn rejects_short_private_key() {
     match Sm2PrivateKey::from_hex("ab") {
         Err(err) => assert_eq!(err.kind(), crate::error::ErrorKind::InvalidKey),

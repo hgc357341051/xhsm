@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.2.3') {
+if (xhsm_version() !== '1.2.4') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -313,5 +313,36 @@ if ($allow === false) {
     fail('xhsm.allow_hex_keys ini missing');
 }
 ok('xhsm.allow_hex_keys ini=' . $allow);
+
+// Base64(env-style) → BINARY import (prod path when allow_hex_keys=0)
+$skB64 = base64_encode($skBin);
+$pkB64 = base64_encode($pkBin);
+$sk3 = Xhsm\Sm2PrivateKey::import(Xhsm\Encoding::BINARY, base64_decode($skB64, true));
+$pk3 = Xhsm\Sm2PublicKey::import(Xhsm\Encoding::BINARY, base64_decode($pkB64, true));
+$sigB64 = $sk3->sign('b64-bootstrap');
+if (!$pk3->verify('b64-bootstrap', $sigB64)) {
+    fail('Base64→BINARY bootstrap');
+}
+ok('Base64→BINARY bootstrap');
+
+// Off-curve public key rejected at import
+try {
+    Xhsm\Sm2PublicKey::import(Xhsm\Encoding::BINARY, str_repeat("\x00", 64));
+    fail('off-curve pk should throw');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_INVALID_KEY) {
+        fail('off-curve pk code=' . $e->getCode());
+    }
+    ok('off-curve pk → ERR_INVALID_KEY');
+}
+
+// Profile accepts key_encoding=BASE64
+Xhsm\Profile::fromArray([
+    'alg' => 'sm4',
+    'mode' => 'GCM',
+    'key_env' => 'XHSM_K',
+    'key_encoding' => 'BASE64',
+]);
+ok('Profile key_encoding=BASE64');
 
 echo "ALL PASSED\n";

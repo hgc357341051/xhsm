@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.2.3 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.2.4 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -10,6 +10,7 @@
  * - Ciphertext / signatures / digests use Wire encoding (default Hex).
  * - Decrypt returns binary plaintext; decrypt errors blur to ERR_AUTH (incl. bad wire / IV).
  * - php.ini: xhsm.allow_hex_keys (default 1), xhsm.scrub_zend_strings (default 0, experimental).
+ * - Prod: allow_hex_keys=0 + Base64/file BINARY bootstrap (see docs/migration-v1.1.md).
  */
 
 function xhsm_version(): string {}

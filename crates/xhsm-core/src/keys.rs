@@ -3,6 +3,7 @@
 //! Manual [`Zeroize`] / [`ZeroizeOnDrop`] (no `zeroize` derive — keeps MSRV for
 //! toolchains without edition2024).
 
+use libsm::sm2::signature::SigCtx;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::codec;
@@ -92,19 +93,26 @@ impl Clone for Sm2PublicKey {
 
 impl Sm2PublicKey {
     pub fn from_uncompressed(bytes: &[u8]) -> Result<Self> {
-        match bytes.len() {
-            65 if bytes[0] == 0x04 => Ok(Self(Zeroizing::new(bytes.to_vec()))),
+        let candidate = match bytes.len() {
+            65 if bytes[0] == 0x04 => Self(Zeroizing::new(bytes.to_vec())),
             64 => {
                 let mut v = Vec::with_capacity(65);
                 v.push(0x04);
                 v.extend_from_slice(bytes);
-                Ok(Self(Zeroizing::new(v)))
+                Self(Zeroizing::new(v))
             }
-            33 if bytes[0] == 0x02 || bytes[0] == 0x03 => Err(Error::invalid_key(
-                "compressed SM2 public keys are not supported",
-            )),
-            _ => Err(Error::invalid_key("SM2 public key must be 64 or 65 bytes")),
-        }
+            33 if bytes[0] == 0x02 || bytes[0] == 0x03 => {
+                return Err(Error::invalid_key(
+                    "compressed SM2 public keys are not supported",
+                ));
+            }
+            _ => return Err(Error::invalid_key("SM2 public key must be 64 or 65 bytes")),
+        };
+        // Fail-fast: reject off-curve / malformed points at import (not only at first use).
+        let ctx = SigCtx::new();
+        ctx.load_pubkey(candidate.as_uncompressed())
+            .map_err(|_| Error::invalid_key("invalid SM2 public key"))?;
+        Ok(candidate)
     }
 
     pub fn from_hex(hex_str: &str) -> Result<Self> {

@@ -1,4 +1,4 @@
-# Interop notes (xhsm 1.2.3)
+# Interop notes (xhsm 1.2.4)
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
@@ -23,7 +23,8 @@ Threat model: [`threat-model.md`](./threat-model.md).
 | Kind | Rule |
 | --- | --- |
 | Business data (plaintext, sign input, AAD) | PHP **binary** string |
-| Keys | Prefer `Encoding::BINARY` import/export; HEX still OK for env bootstrap |
+| Keys | Prefer `Encoding::BINARY` import/export; HEX OK only while `xhsm.allow_hex_keys=1` |
+| Hardened env keys | Store **Base64(raw key)** in `.env`, decode → `import('BINARY', …)`; or load raw from a secret file |
 | IV / nonce | **hex** (from `nonce` / `generateIv`) |
 | Signature / ciphertext return | per options `wire` (default **HEX**; also BASE64, BASE64URL, BINARY) |
 | SM3 digest return | **lowercase hex only** (no Wire option) |
@@ -31,6 +32,8 @@ Threat model: [`threat-model.md`](./threat-model.md).
 | Decrypt errors | Wire + crypto failures → `ERR_AUTH` (no format oracle) |
 
 Do **not** `bin2hex` business data before encrypt / hash / sign.
+
+**Prod `xhsm.allow_hex_keys=0`:** see [`migration-v1.1.md`](./migration-v1.1.md) one-shot HEX→BINARY / BASE64 recipe. Examples: `_shared` encoding arg, FastAdmin `key_encoding`, Symfony constructor `$encoding`.
 
 ---
 
@@ -131,10 +134,10 @@ No official Laravel / Symfony / Yii / Hyperf / webman / ThinkPHP / FastAdmin / O
 
 | Example | Role |
 | --- | --- |
-| `examples/_shared/XhsmCrypto.php` | Opaque-handle bootstrap; DER×HEX sign/verify; fingerprint cache (not hex-keyed) |
+| `examples/_shared/XhsmCrypto.php` | Opaque-handle bootstrap; DER×HEX sign/verify; fingerprint cache; HEX\|BASE64\|BINARY |
 | `examples/{laravel,yii,thinkphp,webman,hyperf,plain-php}/` | `require` `_shared` |
-| `examples/symfony/` | DI-shaped signer; import hex once at construct |
-| `examples/fastadmin/` | Named **Profile**s (`alg`), SM4-GCM body, multi Sig×Wire, SM2-PKE field |
+| `examples/symfony/` | DI-shaped signer; import once at construct (`$encoding`) |
+| `examples/fastadmin/` | Named **Profile**s (`alg`, `key_encoding`), SM4-GCM body, multi Sig×Wire, SM2-PKE field |
 
 **Worker rules (Hyperf / webman / Octane / Swoole):** no process-global crypto registry; static handle caches OK for fixed keys; do not key caches by hex material; SM9 feature-off; rotate keys ⇒ new handle / restart worker.
 
@@ -146,4 +149,4 @@ Interop is **claimed only** with committed KAT / cross-lang vectors.
 
 | Exists today | Missing |
 | --- | --- |
-| Core SM4-GCM KATs; SM2 LowS unit tests; PHP smoke; `xhsm-verify` signature vectors; SM2-PKE **format** lock; GmSSL-style C1 dual-try unit test + `sm2_pke_gmssl_c1.json` | Third-party GmSSL CLI CT capture; full PHP↔sm-crypto PKE roundtrip in CI; PECL peers |
+| Core SM4-GCM KATs; SM2 LowS unit tests; PHP smoke; `xhsm-verify` signature vectors; SM2-PKE **format** lock; GmSSL-style C1 dual-try unit tests + `sm2_pke_gmssl_c1.json` | Third-party GmSSL CLI CT+SK capture (optional polish); full PHP↔sm-crypto PKE roundtrip in CI; PECL peers |

@@ -5,7 +5,15 @@ use crate::format::{Format, SigEncoding, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, W
 use std::collections::BTreeMap;
 
 /// Allowed keys per `alg` (plus shared advisory env keys).
-const SM4_KEYS: &[&str] = &["alg", "mode", "key_env", "aad", "allowInsecureEcb", "wire"];
+const SM4_KEYS: &[&str] = &[
+    "alg",
+    "mode",
+    "key_env",
+    "aad",
+    "allowInsecureEcb",
+    "wire",
+    "key_encoding",
+];
 const SM2_SIGN_KEYS: &[&str] = &[
     "alg",
     "sig",
@@ -18,8 +26,18 @@ const SM2_SIGN_KEYS: &[&str] = &[
     "userId",
     "sk_env",
     "pk_env",
+    "key_encoding",
 ];
-const SM2_PKE_KEYS: &[&str] = &["alg", "mode", "wire", "sk_env", "pk_env"];
+const SM2_PKE_KEYS: &[&str] = &[
+    "alg",
+    "mode",
+    "wire",
+    "sk_env",
+    "pk_env",
+    "key_encoding",
+    "c1Prefix",
+    "c1_prefix",
+];
 
 /// Validated profile snapshot (algorithm + accepted fields).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,12 +121,26 @@ fn require_bool_if_present(map: &BTreeMap<String, ProfileValue>, key: &str) -> R
     }
 }
 
+fn validate_key_encoding(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
+    require_str_if_present(map, "key_encoding")?;
+    if let Some(enc) = map.get("key_encoding").and_then(|v| v.as_str()) {
+        match enc.to_ascii_uppercase().as_str() {
+            "HEX" | "BASE64" | "BINARY" => Ok(()),
+            _ => Err(Error::invalid_param(
+                "key_encoding must be HEX, BASE64, or BINARY",
+            )),
+        }?
+    }
+    Ok(())
+}
+
 fn validate_sm4(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
     require_str_if_present(map, "mode")?;
     require_str_if_present(map, "wire")?;
     require_str_if_present(map, "key_env")?;
     require_str_if_present(map, "aad")?;
     require_bool_if_present(map, "allowInsecureEcb")?;
+    validate_key_encoding(map)?;
     if let Some(m) = map.get("mode").and_then(|v| v.as_str()) {
         let mode = Sm4Mode::parse(m)?;
         if mode == Sm4Mode::Ecb {
@@ -146,9 +178,11 @@ fn validate_sm2_sign(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
         "userId",
         "sk_env",
         "pk_env",
+        "key_encoding",
     ] {
         require_str_if_present(map, k)?;
     }
+    validate_key_encoding(map)?;
     if let Some(s) = map.get("sig").and_then(|v| v.as_str()) {
         SigEncoding::parse(s)?;
     }
@@ -180,9 +214,12 @@ fn validate_sm2_sign(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
 }
 
 fn validate_sm2_pke(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
-    for k in ["mode", "wire", "sk_env", "pk_env"] {
+    for k in ["mode", "wire", "sk_env", "pk_env", "key_encoding"] {
         require_str_if_present(map, k)?;
     }
+    require_bool_if_present(map, "c1Prefix")?;
+    require_bool_if_present(map, "c1_prefix")?;
+    validate_key_encoding(map)?;
     if let Some(m) = map.get("mode").and_then(|v| v.as_str()) {
         Sm2CipherMode::parse(m)?;
     }
@@ -268,5 +305,22 @@ mod tests {
             validate(&m).unwrap_err().kind(),
             crate::error::ErrorKind::InvalidParam
         );
+    }
+
+    #[test]
+    fn accepts_key_encoding_base64() {
+        let m = str_map(&[
+            ("alg", "sm4"),
+            ("mode", "GCM"),
+            ("key_env", "XHSM_KEY"),
+            ("key_encoding", "BASE64"),
+        ]);
+        assert_eq!(validate(&m).unwrap().alg, "sm4");
+    }
+
+    #[test]
+    fn rejects_bad_key_encoding() {
+        let m = str_map(&[("alg", "sm4"), ("mode", "GCM"), ("key_encoding", "PEM")]);
+        assert!(validate(&m).is_err());
     }
 }
