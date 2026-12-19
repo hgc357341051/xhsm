@@ -377,44 +377,46 @@ mod tests {
     }
 
     #[test]
-    fn rustcrypto_asn1_decrypt_no_gmssl_dual_try() {
-        // Mirror libsm `asn1_decrypt_does_not_reenter_gmssl_dual_try`: when packed
-        // C1 starts with 0x04, ASN.1 path must still use fixed-C1 only.
-        use num_bigint::BigUint;
+    fn rustcrypto_asn1_decrypt_roundtrip_and_blur() {
+        // Mirror libsm ASN.1 tests: roundtrip + garbage/tamper → Auth (no format oracle).
         let eng = RustCryptoSm2Engine;
-        let mut found = false;
-        for _ in 0..256 {
-            let kp = eng.generate_keypair().unwrap();
-            let ct = eng
-                .encrypt_with_opts(&kp.public_key, b"x", Sm2EncryptOpts::default())
-                .unwrap();
-            if ct.first() != Some(&0x04) || ct.len() <= C1_LEN + C3_LEN {
-                continue;
-            }
-            found = true;
-            let x = BigUint::from_bytes_be(&ct[..32]);
-            let y = BigUint::from_bytes_be(&ct[32..64]);
-            let asn1 = yasna::construct_der(|w| {
-                w.write_sequence(|w| {
-                    w.next().write_biguint(&x);
-                    w.next().write_biguint(&y);
-                    w.next().write_bytes(&ct[64..96]);
-                    w.next().write_bytes(&ct[96..]);
-                });
-            });
-            assert_eq!(
-                eng.decrypt_with_opts(&kp.private_key, &asn1, Sm2CipherMode::Asn1)
-                    .unwrap(),
-                b"x"
-            );
-            let mut bad = asn1;
-            *bad.last_mut().unwrap() ^= 1;
-            let err = eng
-                .decrypt_with_opts(&kp.private_key, &bad, Sm2CipherMode::Asn1)
-                .unwrap_err();
-            assert_eq!(err.kind(), crate::ErrorKind::Auth);
-            break;
-        }
-        assert!(found, "need sample with packed X[0]==0x04");
+        let kp = eng.generate_keypair().unwrap();
+        let msg = b"asn1-rc";
+        let ct = eng
+            .encrypt_with_opts(
+                &kp.public_key,
+                msg,
+                Sm2EncryptOpts {
+                    mode: Sm2CipherMode::Asn1,
+                    ..Sm2EncryptOpts::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            eng.decrypt_with_opts(&kp.private_key, &ct, Sm2CipherMode::Asn1)
+                .unwrap(),
+            msg
+        );
+        let garbage = eng
+            .decrypt_with_opts(&kp.private_key, b"\x30\x00", Sm2CipherMode::Asn1)
+            .unwrap_err();
+        assert_eq!(garbage.kind(), crate::ErrorKind::Auth);
+        let mut bad = ct;
+        *bad.last_mut().unwrap() ^= 1;
+        let tamper = eng
+            .decrypt_with_opts(&kp.private_key, &bad, Sm2CipherMode::Asn1)
+            .unwrap_err();
+        assert_eq!(tamper.kind(), crate::ErrorKind::Auth);
+    }
+
+    #[test]
+    fn rustcrypto_asn1_mode_disables_gmssl_retry_predicate() {
+        // Control-flow lock: packed wire with X[0]==0x04 would dual-try under C1C3C2,
+        // but Asn1 must never (matches libsm decrypt_fixed_c1 after pack).
+        let mut fake = vec![0x04u8; C1_LEN + C3_LEN + 8];
+        fake[0] = 0x04;
+        let auth = Error::auth("SM2 decrypt failed");
+        assert!(may_retry_gmssl(&fake, Sm2CipherMode::C1C3C2, &auth));
+        assert!(!may_retry_gmssl(&fake, Sm2CipherMode::Asn1, &auth));
     }
 }
