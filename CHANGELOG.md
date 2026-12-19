@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.6 — xhsm-verify entry dedupe
+
+### Changed
+
+- `js/xhsm-verify`: `index.js` and `web.js` share `src/node-web-entry.js` (no API change)
+
+### Unchanged (roadmap)
+
+- SM4-GCM remains hand-rolled + KAT-locked; `sm4-gcm` crate engine swap still deferred (`zeroize`/edition toolchain pin)
+
 ## 0.2.5 — PHP options arrays
 
 ### Added
