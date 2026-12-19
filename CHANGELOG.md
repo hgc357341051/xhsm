@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.0.0 — Key-centric PHP API
+
+Breaking redesign per [`docs/design-v1.md`](docs/design-v1.md) (D1–D5 decided).
+
+### Breaking
+
+- Removed static hex crypto: `Sm2::sign` / `verify` / `encrypt` / `decrypt` (+ WithId / WithOptions)
+- Removed static hex `Sm4::encrypt` / `decrypt` (+ WithOptions)
+- Removed `Xhsm\Format::*`; use `Sig` × `Wire` in options arrays
+- `Sm2::generateKeyPair()` returns `Sm2KeyPair` handles (hex array API gone)
+- SM2 verify default **LowS** (was permissive)
+- SM4 options default mode **GCM** (was CBC)
+
+### Added
+
+- `Sig` / `Wire` PHP classes; `Key::import('HEX', …)`
+- `Profile::fromArray` schema validation (no env I/O in extension)
+- `Sm4::nonce` alias of `generateIv`
+- [`docs/migration-v1.md`](docs/migration-v1.md)
+
+### Unchanged
+
+- Hand-rolled SM4-GCM + official KATs (D3)
+
 ## 0.2.7 — Opaque PHP key handles + binding refactor
 
 ### Added

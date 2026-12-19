@@ -1,9 +1,11 @@
-//! Parse PHP associative arrays for optional crypto parameters.
+//! Parse PHP associative arrays for optional crypto parameters (v1: assoc only).
 
 use ext_php_rs::types::array::ArrayKey;
 use ext_php_rs::types::ZendHashTable;
 use xhsm_core::error::{Error, Result};
-use xhsm_core::format::{Format as CoreFormat, Sm2CipherMode, Sm2SigPolicy, Sm4Mode};
+use xhsm_core::format::{
+    Format as CoreFormat, SigEncoding, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding,
+};
 use xhsm_core::sm2;
 use xhsm_core::sm4::Sm4Options;
 
@@ -16,7 +18,7 @@ pub struct Sm4CryptoOptions {
 pub fn parse_sm4_options(ht: &ZendHashTable) -> Result<Sm4CryptoOptions> {
     let mode = match opt_string(ht, "mode") {
         Some(s) => Sm4Mode::parse(&s)?,
-        None => Sm4Mode::Cbc,
+        None => Sm4Mode::Gcm,
     };
     let aad = opt_string(ht, "aad").unwrap_or_default();
     let allow_insecure_ecb = opt_bool(ht, "allowInsecureEcb").unwrap_or(false);
@@ -43,11 +45,8 @@ pub struct Sm2SignOptions {
 }
 
 pub fn parse_sm2_sign_options(ht: &ZendHashTable) -> Result<Sm2SignOptions> {
-    let fmt = match opt_string(ht, "fmt") {
-        Some(s) => CoreFormat::parse(&s)?,
-        None => CoreFormat::parse("DER_HEX")?,
-    };
-    let sig_policy = match opt_string(ht, "sigPolicy") {
+    let fmt = parse_sig_wire(ht)?;
+    let sig_policy = match opt_string(ht, "policy").or_else(|| opt_string(ht, "sigPolicy")) {
         Some(s) => Sm2SigPolicy::parse(&s)?,
         None => sm2::DEFAULT_SIGN_POLICY,
     };
@@ -66,11 +65,8 @@ pub struct Sm2VerifyOptions {
 }
 
 pub fn parse_sm2_verify_options(ht: &ZendHashTable) -> Result<Sm2VerifyOptions> {
-    let fmt = match opt_string(ht, "fmt") {
-        Some(s) => CoreFormat::parse(&s)?,
-        None => CoreFormat::parse("DER_HEX")?,
-    };
-    let sig_policy = match opt_string(ht, "sigPolicy") {
+    let fmt = parse_sig_wire(ht)?;
+    let sig_policy = match opt_string(ht, "policy").or_else(|| opt_string(ht, "sigPolicy")) {
         Some(s) => Sm2SigPolicy::parse(&s)?,
         None => sm2::DEFAULT_VERIFY_POLICY,
     };
@@ -85,8 +81,24 @@ pub fn parse_sm2_verify_options(ht: &ZendHashTable) -> Result<Sm2VerifyOptions> 
 pub fn parse_sm2_cipher_mode(ht: &ZendHashTable) -> Result<Sm2CipherMode> {
     match opt_string(ht, "mode") {
         Some(s) => Sm2CipherMode::parse(&s),
-        None => Sm2CipherMode::parse("C1C3C2"),
+        None => Ok(Sm2CipherMode::C1C3C2),
     }
+}
+
+/// Accept `sig`+`wire`, or legacy combined `fmt` (`DER_HEX`, …).
+fn parse_sig_wire(ht: &ZendHashTable) -> Result<CoreFormat> {
+    if let Some(fmt) = opt_string(ht, "fmt") {
+        return CoreFormat::parse(&fmt);
+    }
+    let sig = match opt_string(ht, "sig") {
+        Some(s) => SigEncoding::parse(&s)?,
+        None => SigEncoding::Der,
+    };
+    let wire = match opt_string(ht, "wire") {
+        Some(s) => WireEncoding::parse(&s)?,
+        None => WireEncoding::Hex,
+    };
+    CoreFormat::from_parts(sig, wire)
 }
 
 fn opt_string(ht: &ZendHashTable, key: &str) -> Option<String> {
@@ -101,7 +113,6 @@ pub fn require_assoc(ht: &ZendHashTable) -> Result<()> {
     if ht.is_empty() {
         return Ok(());
     }
-    // Reject packed numeric-only arrays mistaken for options.
     if ht.iter().all(|(k, _)| matches!(k, ArrayKey::Long(_))) {
         return Err(Error::invalid_param(
             "options must be an associative array (string keys)",

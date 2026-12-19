@@ -1,6 +1,6 @@
 # Threat model (short)
 
-## In scope (0.2 / 0.2.1)
+## In scope (1.0)
 
 - Integrity of SM2-PKE via C3 check (`ERR_AUTH` on tamper)
 - No padding-oracle detail on CBC/ECB decrypt failures (blurred message)
@@ -8,9 +8,9 @@
 - SM9 disabled by default (no tempfile private keys)
 - Keys zeroized in Rust newtypes; HMAC key working copies wiped; never echo keys in tests/logs
 - PHP FFI panic boundary: Rust panics map to `ERR_INTERNAL` (do not abort the worker)
-- Prefer `Sm2PrivateKey` / `Sm4Key` handles over long-lived hex strings; `toHex()` exports are explicit and still land in PHP heap until GC
+- Opaque `Sm2PrivateKey` / `Sm4Key` are the only crypto entry points; static hex APIs removed; `import`/`toHex` are explicit boundary calls
 - SM2 verify: invalid signature → `false`; unparseable wire → `ERR_DECODE`
-- SM2 sign (default): low-s re-roll; verify default permissive, `SIG_POLICY_LOW_S` rejects `s > n/2`
+- SM2 sign **and** verify default **low-s**; pass `PERMISSIVE` only for legacy high-s peers
 
 ## Out of scope / documented limits
 

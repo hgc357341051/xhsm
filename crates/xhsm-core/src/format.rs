@@ -16,6 +16,20 @@ pub enum Format {
 }
 
 impl Format {
+    /// Compose orthogonal signature + wire encodings (v1 preferred).
+    pub fn from_parts(sig: SigEncoding, wire: WireEncoding) -> Result<Self> {
+        match (sig, wire) {
+            (SigEncoding::Der, WireEncoding::Hex) => Ok(Self::DerHex),
+            (SigEncoding::Raw, WireEncoding::Hex) => Ok(Self::RawHex),
+            (SigEncoding::Der, WireEncoding::Base64) => Ok(Self::DerBase64),
+            (SigEncoding::Raw, WireEncoding::Base64) => Ok(Self::RawBase64),
+            (_, WireEncoding::Base64Url | WireEncoding::Binary) => Err(Error::unsupported(
+                "wire Base64Url/Binary not yet implemented",
+            )),
+        }
+    }
+
+    /// Legacy combined tokens (`DER_HEX`, …). Prefer [`Self::from_parts`].
     pub fn parse(s: &str) -> Result<Self> {
         match s {
             "DER_HEX" | "der-hex" | "DER-HEX" => Ok(Self::DerHex),
@@ -61,6 +75,22 @@ impl SigEncoding {
 pub enum WireEncoding {
     Hex,
     Base64,
+    /// Reserved for v1.1+ (not yet exposed on the wire helpers).
+    Base64Url,
+    /// Reserved for v1.1+ raw zend_string returns.
+    Binary,
+}
+
+impl WireEncoding {
+    pub fn parse(s: &str) -> Result<Self> {
+        match s.to_ascii_uppercase().as_str() {
+            "HEX" => Ok(Self::Hex),
+            "BASE64" | "B64" => Ok(Self::Base64),
+            "BASE64URL" | "B64URL" => Ok(Self::Base64Url),
+            "BINARY" | "RAW_BYTES" => Ok(Self::Binary),
+            _ => Err(Error::invalid_param("unsupported wire encoding")),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

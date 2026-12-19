@@ -1,22 +1,21 @@
 <?php
-
 declare(strict_types=1);
-
-namespace app\common;
-
-/**
- * ThinkPHP example-level helper only (Phase 0 freeze).
- * Replaces the old xhsm/thinkphp Wrapper / Manager / Scenario surface.
- */
+/** xhsm 1.0 thin helper — import keys then use opaque handles. See examples/plain-php/. */
 final class XhsmCrypto
 {
-    public static function sign(string $skHex, string $body, string $format = \Xhsm\Format::DER_HEX): string
+    public static function sign(string $skHex, string $body): string
     {
-        return \Xhsm\Sm2::sign($skHex, $body, $format);
+        return \Xhsm\Sm2PrivateKey::import('HEX', $skHex)->sign($body, [
+            'sig' => \Xhsm\Sig::Der,
+            'wire' => \Xhsm\Wire::Hex,
+        ]);
     }
 
-    public static function verify(string $pkHex, string $body, string $sig, string $format = \Xhsm\Format::DER_HEX): bool
+    public static function verify(string $pkHex, string $body, string $sig): bool
     {
-        return \Xhsm\Sm2::verify($pkHex, $body, $sig, $format);
+        return \Xhsm\Sm2PublicKey::import('HEX', $pkHex)->verify($body, $sig, [
+            'sig' => \Xhsm\Sig::Der,
+            'wire' => \Xhsm\Wire::Hex,
+        ]);
     }
 }

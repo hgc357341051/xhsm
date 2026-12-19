@@ -3,27 +3,26 @@
 declare(strict_types=1);
 
 /**
- * Thin application helper — copy into your project. Not a Composer package.
- * Requires ext-xhsm >= 0.2.
+ * Thin plain-PHP helper for xhsm 1.0 (opaque keys).
+ * Copy into your app; not a Packagist SDK.
  */
 final class XhsmCrypto
 {
-    public static function requireExtension(): void
+    public static function sign(string $skHex, string $body): string
     {
-        if (!extension_loaded('xhsm')) {
-            throw new RuntimeException('xhsm extension required (PHP 8.1+)');
-        }
+        $sk = Xhsm\Sm2PrivateKey::import('HEX', $skHex);
+        return $sk->sign($body, [
+            'sig' => Xhsm\Sig::Der,
+            'wire' => Xhsm\Wire::Hex,
+        ]);
     }
 
-    public static function signBody(string $skHex, string $body): string
+    public static function verify(string $pkHex, string $body, string $sig): bool
     {
-        self::requireExtension();
-        return Xhsm\Sm2::sign($skHex, $body, Xhsm\Format::DER_HEX);
-    }
-
-    public static function verifyBody(string $pkHex, string $body, string $sig): bool
-    {
-        self::requireExtension();
-        return Xhsm\Sm2::verify($pkHex, $body, $sig, Xhsm\Format::DER_HEX);
+        $pk = Xhsm\Sm2PublicKey::import('HEX', $pkHex);
+        return $pk->verify($body, $sig, [
+            'sig' => Xhsm\Sig::Der,
+            'wire' => Xhsm\Wire::Hex,
+        ]);
     }
 }

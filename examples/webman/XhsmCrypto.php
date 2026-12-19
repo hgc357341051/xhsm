@@ -1,25 +1,21 @@
 <?php
-
 declare(strict_types=1);
-
-namespace app\support;
-
-/**
- * webman (workerman) long-lived HTTP workers — same rules as Hyperf/Swoole:
- * no process-global crypto registry; no SM9 tempfile; avoid blocking the worker
- * with huge payloads (queue if needed). Config via webman's own config files.
- */
+/** xhsm 1.0 thin helper — import keys then use opaque handles. See examples/plain-php/. */
 final class XhsmCrypto
 {
-    public static function signBody(string $body): string
+    public static function sign(string $skHex, string $body): string
     {
-        $sk = (string) config('xhsm.private_key_hex');
-        return \Xhsm\Sm2::sign($sk, $body, \Xhsm\Format::DER_HEX);
+        return \Xhsm\Sm2PrivateKey::import('HEX', $skHex)->sign($body, [
+            'sig' => \Xhsm\Sig::Der,
+            'wire' => \Xhsm\Wire::Hex,
+        ]);
     }
 
-    public static function verifyBody(string $body, string $sig): bool
+    public static function verify(string $pkHex, string $body, string $sig): bool
     {
-        $pk = (string) config('xhsm.public_key_hex');
-        return \Xhsm\Sm2::verify($pk, $body, $sig, \Xhsm\Format::DER_HEX);
+        return \Xhsm\Sm2PublicKey::import('HEX', $pkHex)->verify($body, $sig, [
+            'sig' => \Xhsm\Sig::Der,
+            'wire' => \Xhsm\Wire::Hex,
+        ]);
     }
 }

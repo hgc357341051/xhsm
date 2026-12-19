@@ -8,7 +8,7 @@ use xhsm_core::sm4::{self, Sm4Options};
 
 use crate::exception::{guard, map_err};
 use crate::options::{parse_sm4_options, require_assoc, Sm4CryptoOptions};
-use crate::util::{bytes_to_php_binary, sm4_key_hex};
+use crate::util::bytes_to_php_binary;
 
 #[php_class]
 #[php(name = "Xhsm\\Sm4")]
@@ -22,66 +22,7 @@ impl Sm4 {
     pub const MODE_CTR: &str = "CTR";
     pub const MODE_GCM: &str = "GCM";
 
-    #[php(optional = mode)]
-    pub fn encrypt(
-        key: String,
-        iv: String,
-        data: String,
-        mode: Option<String>,
-        aad: Option<String>,
-        allow_insecure_ecb: Option<bool>,
-    ) -> Result<String, PhpException> {
-        guard(|| {
-            let key = sm4_key_hex(&key)?;
-            Self::encrypt_with_key(&key, iv, data, mode, aad, allow_insecure_ecb)
-        })
-    }
-
-    #[php(optional = mode)]
-    pub fn decrypt(
-        key: String,
-        iv: String,
-        data: String,
-        mode: Option<String>,
-        aad: Option<String>,
-        allow_insecure_ecb: Option<bool>,
-    ) -> Result<String, PhpException> {
-        guard(|| {
-            let key = sm4_key_hex(&key)?;
-            Self::decrypt_with_key(&key, iv, data, mode, aad, allow_insecure_ecb)
-        })
-    }
-
-    #[php(name = "encryptWithOptions")]
-    pub fn encrypt_with_options(
-        key: String,
-        iv: String,
-        data: String,
-        options: &ZendHashTable,
-    ) -> Result<String, PhpException> {
-        guard(|| {
-            let key = sm4_key_hex(&key)?;
-            require_assoc(options).map_err(map_err)?;
-            let parsed = parse_sm4_options(options).map_err(map_err)?;
-            Self::encrypt_with_key_opts(&key, iv, data, parsed)
-        })
-    }
-
-    #[php(name = "decryptWithOptions")]
-    pub fn decrypt_with_options(
-        key: String,
-        iv: String,
-        data: String,
-        options: &ZendHashTable,
-    ) -> Result<String, PhpException> {
-        guard(|| {
-            let key = sm4_key_hex(&key)?;
-            require_assoc(options).map_err(map_err)?;
-            let parsed = parse_sm4_options(options).map_err(map_err)?;
-            Self::decrypt_with_key_opts(&key, iv, data, parsed)
-        })
-    }
-
+    /// Generate a random IV/nonce as hex for the given mode.
     #[php(name = "generateIv")]
     pub fn generate_iv(mode: String) -> Result<String, PhpException> {
         guard(|| {
@@ -89,51 +30,14 @@ impl Sm4 {
             sm4::generate_iv_hex(mode).map_err(map_err)
         })
     }
+
+    /// Alias of generateIv (v1 naming).
+    pub fn nonce(mode: String) -> Result<String, PhpException> {
+        Self::generate_iv(mode)
+    }
 }
 
 impl Sm4 {
-    pub(crate) fn encrypt_with_key(
-        key: &Sm4Key,
-        iv: String,
-        data: String,
-        mode: Option<String>,
-        aad: Option<String>,
-        allow_insecure_ecb: Option<bool>,
-    ) -> Result<String, PhpException> {
-        let mut iv_bytes = decode_iv(&iv)?;
-        let mode = Sm4Mode::parse(mode.as_deref().unwrap_or(Self::MODE_CBC)).map_err(map_err)?;
-        let opts = Sm4Options {
-            mode,
-            allow_insecure_ecb: allow_insecure_ecb.unwrap_or(false),
-        };
-        let aad_bytes = aad.unwrap_or_default();
-        let ct = sm4::encrypt(key, &iv_bytes, data.as_bytes(), opts, aad_bytes.as_bytes())
-            .map_err(map_err)?;
-        sm4::zeroize_iv(&mut iv_bytes);
-        Ok(codec::hex_encode(&ct))
-    }
-
-    pub(crate) fn decrypt_with_key(
-        key: &Sm4Key,
-        iv: String,
-        data: String,
-        mode: Option<String>,
-        aad: Option<String>,
-        allow_insecure_ecb: Option<bool>,
-    ) -> Result<String, PhpException> {
-        let mut iv_bytes = decode_iv(&iv)?;
-        let ct = codec::hex_decode(&data).map_err(map_err)?;
-        let mode = Sm4Mode::parse(mode.as_deref().unwrap_or(Self::MODE_CBC)).map_err(map_err)?;
-        let opts = Sm4Options {
-            mode,
-            allow_insecure_ecb: allow_insecure_ecb.unwrap_or(false),
-        };
-        let aad_bytes = aad.unwrap_or_default();
-        let pt = sm4::decrypt(key, &iv_bytes, &ct, opts, aad_bytes.as_bytes()).map_err(map_err)?;
-        sm4::zeroize_iv(&mut iv_bytes);
-        Ok(bytes_to_php_binary(pt))
-    }
-
     pub(crate) fn encrypt_with_key_opts(
         key: &Sm4Key,
         iv: String,
@@ -176,6 +80,22 @@ impl Sm4 {
         let pt = sm4::decrypt(key, &iv_bytes, &ct, opts, aad.as_bytes()).map_err(map_err)?;
         sm4::zeroize_iv(&mut iv_bytes);
         Ok(bytes_to_php_binary(pt))
+    }
+
+    pub(crate) fn parse_opts(
+        options: Option<&ZendHashTable>,
+    ) -> Result<Sm4CryptoOptions, PhpException> {
+        match options {
+            None => Ok(Sm4CryptoOptions {
+                mode: Sm4Mode::Gcm,
+                aad: String::new(),
+                allow_insecure_ecb: false,
+            }),
+            Some(ht) => {
+                require_assoc(ht).map_err(map_err)?;
+                parse_sm4_options(ht).map_err(map_err)
+            }
+        }
     }
 }
 

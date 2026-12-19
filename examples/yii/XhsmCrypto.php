@@ -1,21 +1,21 @@
 <?php
-
 declare(strict_types=1);
-
-namespace app\components;
-
-/**
- * Yii2/Yii3: copy as a component or plain helper. No extension dependency on Yii.
- */
+/** xhsm 1.0 thin helper — import keys then use opaque handles. See examples/plain-php/. */
 final class XhsmCrypto
 {
     public static function sign(string $skHex, string $body): string
     {
-        return \Xhsm\Sm2::sign($skHex, $body, \Xhsm\Format::DER_HEX);
+        return \Xhsm\Sm2PrivateKey::import('HEX', $skHex)->sign($body, [
+            'sig' => \Xhsm\Sig::Der,
+            'wire' => \Xhsm\Wire::Hex,
+        ]);
     }
 
     public static function verify(string $pkHex, string $body, string $sig): bool
     {
-        return \Xhsm\Sm2::verify($pkHex, $body, $sig, \Xhsm\Format::DER_HEX);
+        return \Xhsm\Sm2PublicKey::import('HEX', $pkHex)->verify($body, $sig, [
+            'sig' => \Xhsm\Sig::Der,
+            'wire' => \Xhsm\Wire::Hex,
+        ]);
     }
 }

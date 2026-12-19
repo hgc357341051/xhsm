@@ -1,18 +1,25 @@
 use ext_php_rs::prelude::*;
 
-/// Signature Format constants (replaces Signature / Scenario version names).
+/// Signature encoding (orthogonal to [`Wire`]).
 #[php_class]
-#[php(name = "Xhsm\\Format")]
+#[php(name = "Xhsm\\Sig")]
 #[derive(Default)]
-pub struct Format;
+pub struct Sig;
 
 #[php_impl]
-impl Format {
-    pub const DER_HEX: &str = "DER_HEX";
-    pub const RAW_HEX: &str = "RAW_HEX";
-    // Without explicit names, ScreamingSnake mangling yields DER_BASE_64 / RAW_BASE_64.
-    #[php(name = "DER_BASE64")]
-    pub const DER_BASE64: &str = "DER_BASE64";
-    #[php(name = "RAW_BASE64")]
-    pub const RAW_BASE64: &str = "RAW_BASE64";
+impl Sig {
+    pub const DER: &str = "DER";
+    pub const RAW: &str = "RAW";
+}
+
+/// Wire / transport encoding for signatures and digests.
+#[php_class]
+#[php(name = "Xhsm\\Wire")]
+#[derive(Default)]
+pub struct Wire;
+
+#[php_impl]
+impl Wire {
+    pub const HEX: &str = "HEX";
+    pub const BASE64: &str = "BASE64";
 }
