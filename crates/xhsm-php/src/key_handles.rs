@@ -79,8 +79,8 @@ impl Sm2PrivateKeyHandle {
         guard(|| Ok(self.inner.to_hex()))
     }
 
-    #[php(vis = private)]
-    pub fn __to_string(&self) -> String {
+    #[php(name = "__toString")]
+    pub fn to_string_redacted(&self) -> String {
         REDACTED.to_string()
     }
 
