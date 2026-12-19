@@ -14,8 +14,12 @@ pub struct Sm2;
 
 #[php_impl]
 impl Sm2 {
+    // Explicit PHP names: ext-php-rs ScreamingSnake would turn C1C3C2 → C_1_C_3_C_2.
+    #[php(name = "CIPHER_C1C3C2")]
     pub const CIPHER_C1C3C2: &str = "C1C3C2";
+    #[php(name = "CIPHER_C1C2C3")]
     pub const CIPHER_C1C2C3: &str = "C1C2C3";
+    #[php(name = "CIPHER_ASN1")]
     pub const CIPHER_ASN1: &str = "ASN1";
 
     /// Generate key pair. Keys returned as hex (`private_key`, `public_key` with `04`).

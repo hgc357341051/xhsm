@@ -496,10 +496,7 @@ mod tests {
         let mut sig = sign(&kp.private_key, b"msg", SigEncoding::Raw).unwrap();
         sig[0] ^= 0xff;
         // Still parseable RAW → Ok(false), not Err(Decode).
-        assert_eq!(
-            verify(&kp.public_key, b"msg", &sig, SigEncoding::Raw).unwrap(),
-            false
-        );
+        assert!(!verify(&kp.public_key, b"msg", &sig, SigEncoding::Raw).unwrap());
     }
 
     #[test]

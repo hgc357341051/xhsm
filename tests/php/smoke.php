@@ -49,7 +49,10 @@ ok('SM2 sign/verify');
 if (Xhsm\Sm4::MODE_GCM !== 'GCM' || Xhsm\Sm2::CIPHER_C1C3C2 !== 'C1C3C2') {
     fail('mode/cipher class constants missing');
 }
-ok('Sm4/Sm2 mode constants');
+if (Xhsm\Format::DER_BASE64 !== 'DER_BASE64' || Xhsm\Format::RAW_BASE64 !== 'RAW_BASE64') {
+    fail('Format BASE64 constants mangled');
+}
+ok('Sm4/Sm2/Format mode constants');
 
 $ct = Xhsm\Sm2::encrypt($pk, "\x00bin");
 $pt = Xhsm\Sm2::decrypt($sk, $ct);
