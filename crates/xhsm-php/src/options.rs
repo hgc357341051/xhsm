@@ -136,7 +136,7 @@ fn parse_sig_wire(ht: &ZendHashTable) -> Result<SigWire> {
     Ok(SigWire::from_parts(sig, wire))
 }
 
-fn parse_wire_opt(ht: &ZendHashTable) -> Result<WireEncoding> {
+pub fn parse_wire_opt(ht: &ZendHashTable) -> Result<WireEncoding> {
     match require_string(ht, "wire")? {
         Some(s) => WireEncoding::parse(&s),
         None => Ok(WireEncoding::Hex),

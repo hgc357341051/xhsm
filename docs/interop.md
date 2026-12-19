@@ -1,4 +1,4 @@
-# Interop notes (xhsm 1.3.0)
+# Interop notes (xhsm 1.3.1)
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
@@ -152,7 +152,7 @@ No official Laravel / Symfony / Yii / Hyperf / webman / ThinkPHP / FastAdmin / O
 | `examples/symfony/` | DI-shaped signer; import once at construct (`$encoding`) |
 | `examples/fastadmin/` | Named **Profile**s (`alg`, `key_encoding`), SM4-GCM body, multi Sig×Wire, SM2-PKE field |
 
-**Worker rules (Hyperf / webman / Octane / Swoole):** no process-global crypto registry; static handle caches OK for fixed keys; do not key caches by hex material; SM9 feature-off; rotate keys ⇒ new handle / restart worker.
+**Worker rules (Hyperf / webman / Octane / Swoole):** no process-global crypto registry; static handle caches OK for fixed keys; do not key caches by hex material; SM9 stays **Cargo feature-off** unless you explicitly rebuild with `sm9`; rotate keys ⇒ new handle / restart worker.
 
 ---
 

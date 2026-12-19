@@ -18,8 +18,9 @@ engine-libsm = []
 # Does not change PHP free-function defaults unless callers inject the engine.
 # Requires a recent rustc (elliptic-curve 0.14 / MSRV ~1.87+).
 engine-rustcrypto = ["dep:sm2-rc"]
-# SM9 stays off until an in-memory key path exists (no tempfile, no panic-as-API).
-sm9 = []
+# SM9 identity-based crypto (in-memory keys via libsmx; no tempfile / no panic-as-API).
+# Default-off — enable with `--features sm9`.
+sm9 = ["dep:libsmx", "dep:rand_core", "dep:zeroize_derive"]
 # Historical alias — GCM is always compiled in; kept so old feature lines still resolve.
 sm4-gcm = []
 # Allow SM4-ECB without an explicit insecure flag (not recommended).
@@ -44,6 +45,10 @@ ctr = { workspace = true }
 ghash = { workspace = true }
 getrandom = { workspace = true }
 sm2-rc = { workspace = true, optional = true }
+libsmx = { workspace = true, optional = true }
+rand_core = { workspace = true, optional = true }
+# Direct pin so Cargo.lock resolves libsmx's derive without edition2024.
+zeroize_derive = { workspace = true, optional = true }
 
 [dev-dependencies]
 hex = { workspace = true }

@@ -38,6 +38,28 @@ const SM2_PKE_KEYS: &[&str] = &[
     "c1Prefix",
     "c1_prefix",
 ];
+#[cfg(feature = "sm9")]
+const SM9_SIGN_KEYS: &[&str] = &[
+    "alg",
+    "wire",
+    "id",
+    "identity",
+    "msk_env",
+    "mpk_env",
+    "usk_env",
+    "key_encoding",
+];
+#[cfg(feature = "sm9")]
+const SM9_ENC_KEYS: &[&str] = &[
+    "alg",
+    "wire",
+    "id",
+    "identity",
+    "msk_env",
+    "mpk_env",
+    "usk_env",
+    "key_encoding",
+];
 
 /// Validated profile snapshot (algorithm + accepted fields).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +70,7 @@ pub struct Profile {
 /// Validate a string-key map. Rejects unknown keys and illegal combinations.
 ///
 /// Accepts `alg` or legacy alias `kind` (normalized to `alg`).
+/// With feature `sm9`: also `sm9_sign` / `sm9_enc`.
 pub fn validate(map: &BTreeMap<String, ProfileValue>) -> Result<Profile> {
     let alg = map
         .get("alg")
@@ -60,10 +83,12 @@ pub fn validate(map: &BTreeMap<String, ProfileValue>) -> Result<Profile> {
         "sm4" => SM4_KEYS,
         "sm2_sign" => SM2_SIGN_KEYS,
         "sm2_pke" => SM2_PKE_KEYS,
+        #[cfg(feature = "sm9")]
+        "sm9_sign" => SM9_SIGN_KEYS,
+        #[cfg(feature = "sm9")]
+        "sm9_enc" => SM9_ENC_KEYS,
         _ => {
-            return Err(Error::invalid_param(
-                "alg must be sm4, sm2_sign, or sm2_pke",
-            ))
+            return Err(Error::invalid_param(alg_hint()));
         }
     };
 
@@ -87,14 +112,27 @@ pub fn validate(map: &BTreeMap<String, ProfileValue>) -> Result<Profile> {
         "sm4" => validate_sm4(map)?,
         "sm2_sign" => validate_sm2_sign(map)?,
         "sm2_pke" => validate_sm2_pke(map)?,
+        #[cfg(feature = "sm9")]
+        "sm9_sign" => validate_sm9(map)?,
+        #[cfg(feature = "sm9")]
+        "sm9_enc" => validate_sm9(map)?,
         _ => {
-            return Err(Error::invalid_param(
-                "alg must be sm4, sm2_sign, or sm2_pke",
-            ))
+            return Err(Error::invalid_param(alg_hint()));
         }
     }
 
     Ok(Profile { alg })
+}
+
+fn alg_hint() -> &'static str {
+    #[cfg(feature = "sm9")]
+    {
+        "alg must be sm4, sm2_sign, sm2_pke, sm9_sign, or sm9_enc"
+    }
+    #[cfg(not(feature = "sm9"))]
+    {
+        "alg must be sm4, sm2_sign, or sm2_pke"
+    }
 }
 
 fn require_str_if_present(map: &BTreeMap<String, ProfileValue>, key: &str) -> Result<()> {
@@ -257,6 +295,35 @@ fn validate_sm2_pke(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "sm9")]
+fn validate_sm9(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
+    for k in [
+        "wire",
+        "id",
+        "identity",
+        "msk_env",
+        "mpk_env",
+        "usk_env",
+        "key_encoding",
+    ] {
+        require_str_if_present(map, k)?;
+    }
+    validate_key_encoding(map)?;
+    if let Some(w) = map.get("wire").and_then(|v| v.as_str()) {
+        WireEncoding::parse(w)?;
+    }
+    if let Some(id) = map
+        .get("id")
+        .or_else(|| map.get("identity"))
+        .and_then(|v| v.as_str())
+    {
+        if id.is_empty() {
+            return Err(Error::invalid_param("SM9 identity must be non-empty"));
+        }
+    }
+    Ok(())
+}
+
 /// Loose value for schema validation (strings / bools only).
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProfileValue {
@@ -360,6 +427,20 @@ mod tests {
         m.insert("alg".into(), ProfileValue::Str("sm2_pke".into()));
         m.insert("c1Prefix".into(), ProfileValue::Bool(true));
         m.insert("c1_prefix".into(), ProfileValue::Bool(false));
+        assert!(validate(&m).is_err());
+    }
+
+    #[cfg(feature = "sm9")]
+    #[test]
+    fn accepts_sm9_sign_profile() {
+        let m = str_map(&[("alg", "sm9_sign"), ("wire", "HEX"), ("id", "alice")]);
+        assert_eq!(validate(&m).unwrap().alg, "sm9_sign");
+    }
+
+    #[cfg(feature = "sm9")]
+    #[test]
+    fn rejects_empty_sm9_identity() {
+        let m = str_map(&[("alg", "sm9_enc"), ("id", "")]);
         assert!(validate(&m).is_err());
     }
 }

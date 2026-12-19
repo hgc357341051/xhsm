@@ -10,18 +10,20 @@ default-members = [
 ]
 
 [workspace.package]
-version = "1.3.0"
+version = "1.3.1"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/hgc357341051/xhsm"
 
 [workspace.dependencies]
-xhsm-core = { path = "crates/xhsm-core", version = "1.3.0" }
+xhsm-core = { path = "crates/xhsm-core", version = "1.3.1" }
 ext-php-rs = "0.15"
 hex = "0.4"
 base64 = "0.22"
 # Exact pin: 1.9+ crate edition2024; skip derive (derive 1.5+ same issue).
 zeroize = { version = "=1.8.1", default-features = false, features = ["alloc"] }
+# libsmx (feature sm9) needs derive; 1.5+ requires edition2024 — pin 1.4.x.
+zeroize_derive = "=1.4.2"
 subtle = "2"
 libsm = "0.6"
 num-bigint = "0.4"
@@ -46,3 +48,6 @@ sm2-rc = { package = "sm2", version = "0.14", default-features = false, features
     "getrandom",
     "std",
 ] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+# In-memory SM9 (GB/T 38635); optional — see feature `sm9`.
+libsmx = "0.3"

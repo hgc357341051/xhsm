@@ -1,4 +1,4 @@
-# Migrating 1.0 / 1.1 → 1.2.x / 1.3.0
+# Migrating 1.0 / 1.1 → 1.2.x / 1.3.1
 
 Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and mixed-format reject.
 
@@ -17,7 +17,8 @@ Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and m
 | JS | Prefer `{ sig, wire }` (defaults DER×HEX); **LowS** + `LOW-S`; unknown policy throws; peer `sm-crypto` ^0.5 |
 | Examples | `_shared` / FastAdmin / Symfony support HEX\|BASE64\|BINARY bootstrap |
 | Backends (1.3) | Cargo `engine-libsm` **default on**; `engine-rustcrypto` **default off** (Rust `Sm2Engine` only). PHP Binary/Wire unchanged |
-| Version | `xhsm_version()` → `1.3.0` |
+| Version | `xhsm_version()` → `1.3.1` |
+| SM9 (1.3.1) | Still **off** unless `--features sm9`. Opaque in-memory handles (libsmx); no 0.1 tempfile PEM. Profile `sm9_sign` / `sm9_enc` only when feature on. |
 
 ## Hardened prod: `xhsm.allow_hex_keys=0`
 
@@ -46,5 +47,18 @@ $sk = Xhsm\Sm2PrivateKey::import('BINARY', file_get_contents('/run/secrets/xhsm_
 ```
 
 FastAdmin: set `'key_encoding' => 'BASE64'` on profiles and store Base64 of raw keys in `.env`.
+
+## Enable SM9 (1.3.1, opt-in)
+
+```bash
+cargo build -p xhsm --release --features sm9
+```
+
+```php
+$pair = Xhsm\Sm9::generateSignMasterKeyPair();
+$usk = $pair->getPrivateKey()->extractSignUserKey('alice@example.com');
+$sig = $usk->sign('hello', $pair->getPublicKey());
+$ok  = $pair->getPublicKey()->verify('alice@example.com', 'hello', $sig);
+```
 
 Full backlog: [`design-v1.1.md`](./design-v1.1.md).

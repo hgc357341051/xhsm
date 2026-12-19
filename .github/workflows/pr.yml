@@ -39,12 +39,18 @@ jobs:
         run: cargo clippy -p xhsm-core --all-targets -- -D warnings
       - name: clippy (core + engine-rustcrypto)
         run: cargo clippy -p xhsm-core --all-targets --features engine-rustcrypto -- -D warnings
+      - name: clippy (core + sm9)
+        run: cargo clippy -p xhsm-core --features sm9 --all-targets -- -D warnings
       - name: clippy (php binding)
         run: cargo clippy -p xhsm --all-targets -- -D warnings
+      - name: clippy (php + sm9)
+        run: cargo clippy -p xhsm --features sm9 --all-targets -- -D warnings
       - name: test (core)
         run: cargo test -p xhsm-core
       - name: test (core + engine-rustcrypto)
         run: cargo test -p xhsm-core --features engine-rustcrypto
+      - name: test (core + sm9)
+        run: cargo test -p xhsm-core --features sm9
 
   js-verify:
     name: xhsm-verify node tests
@@ -118,3 +124,14 @@ jobs:
           test -f "$SO"
           php -d "extension=$PWD/$SO" -r 'echo extension_loaded("xhsm") ? "loaded\n" : exit(1);'
           php -d "extension=$PWD/$SO" tests/php/smoke.php
+
+      - name: Build extension (sm9)
+        env:
+          LIBCLANG_PATH: /usr/lib/llvm-18/lib
+        run: cargo build -p xhsm --release --features sm9
+
+      - name: Smoke test (sm9)
+        run: |
+          SO=target/release/libxhsm.so
+          test -f "$SO"
+          php -d "extension=$PWD/$SO" tests/php/smoke_sm9.php
