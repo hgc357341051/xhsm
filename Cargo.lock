@@ -1922,7 +1922,7 @@ dependencies = [
 
 [[package]]
 name = "xhsm"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "ext-php-rs",
  "xhsm-core",
@@ -1931,7 +1931,7 @@ dependencies = [
 
 [[package]]
 name = "xhsm-core"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "base64 0.22.1",
  "cbc",

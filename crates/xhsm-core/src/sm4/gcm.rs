@@ -9,13 +9,13 @@ use ghash::universal_hash::UniversalHash;
 use ghash::GHash;
 use sm4::Sm4 as Sm4Cipher;
 use subtle::ConstantTimeEq;
+use zeroize::Zeroize;
 
 use crate::error::{Error, Result};
 
+use super::{MAX_AAD, MAX_PLAINTEXT, MAX_STREAM_PLAINTEXT};
+
 const TAG_LEN: usize = 16;
-const MAX_PLAINTEXT: usize = ((1usize << 32) - 2) * 16;
-/// Same order as plaintext bound — reject pathological AAD before GHASH.
-const MAX_AAD: usize = MAX_PLAINTEXT;
 
 pub fn encrypt(key: &[u8], iv: &[u8], plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
     let mut stream = GcmEncryptStream::new(key, iv, aad)?;
@@ -97,7 +97,8 @@ pub struct GcmEncryptStream {
     /// Current keystream block; `ks_off == 16` means the next byte needs a fresh block.
     ks_block: [u8; 16],
     ks_off: usize,
-    ghash: GHash,
+    /// Taken on [`finalize`] so Drop can coexist with GHASH consume.
+    ghash: Option<GHash>,
     /// Incomplete GHASH block (0..15 bytes of ciphertext).
     ghash_partial: Vec<u8>,
     aad_len: usize,
@@ -135,7 +136,7 @@ impl GcmEncryptStream {
             counter: j0,
             ks_block: [0u8; 16],
             ks_off: 16,
-            ghash,
+            ghash: Some(ghash),
             ghash_partial: Vec::with_capacity(16),
             aad_len: aad.len(),
             ct_len: 0,
@@ -159,8 +160,10 @@ impl GcmEncryptStream {
             .ct_len
             .checked_add(buf.len())
             .ok_or_else(|| Error::invalid_param("GCM plaintext too large"))?;
-        if new_len > MAX_PLAINTEXT {
-            return Err(Error::invalid_param("GCM plaintext too large"));
+        if new_len > MAX_STREAM_PLAINTEXT {
+            return Err(Error::invalid_param(
+                "GCM stream plaintext exceeds MAX_STREAM_PLAINTEXT",
+            ));
         }
 
         // Keystream must stay contiguous across update boundaries (not one
@@ -187,21 +190,24 @@ impl GcmEncryptStream {
             return Err(Error::invalid_param("GCM stream already finalized"));
         }
         self.finished = true;
+        let mut ghash = self
+            .ghash
+            .take()
+            .ok_or_else(|| Error::invalid_param("GCM stream already finalized"))?;
 
         // Pad final partial CT block with zeros (GCM GHASH rule).
         if !self.ghash_partial.is_empty() {
             self.ghash_partial.resize(16, 0);
             let block = GenericArray::clone_from_slice(&self.ghash_partial);
-            self.ghash.update(std::slice::from_ref(&block));
+            ghash.update(std::slice::from_ref(&block));
             self.ghash_partial.clear();
         }
 
         let mut len_block = [0u8; 16];
         len_block[..8].copy_from_slice(&((self.aad_len as u64) * 8).to_be_bytes());
         len_block[8..].copy_from_slice(&((self.ct_len as u64) * 8).to_be_bytes());
-        self.ghash
-            .update(std::slice::from_ref(&GenericArray::from(len_block)));
-        let ghash_tag = self.ghash.finalize();
+        ghash.update(std::slice::from_ref(&GenericArray::from(len_block)));
+        let ghash_tag = ghash.finalize();
 
         let mut j0_enc = self.j0;
         self.cipher
@@ -218,6 +224,7 @@ impl GcmEncryptStream {
         if ct.is_empty() {
             return;
         }
+        let ghash = self.ghash.as_mut().expect("GCM stream not finalized");
         let mut pos = 0usize;
         if !self.ghash_partial.is_empty() {
             let space = 16 - self.ghash_partial.len();
@@ -226,7 +233,7 @@ impl GcmEncryptStream {
             pos = n;
             if self.ghash_partial.len() == 16 {
                 let block = GenericArray::clone_from_slice(&self.ghash_partial);
-                self.ghash.update(std::slice::from_ref(&block));
+                ghash.update(std::slice::from_ref(&block));
                 self.ghash_partial.clear();
             }
         }
@@ -235,10 +242,22 @@ impl GcmEncryptStream {
         for i in 0..nblocks {
             let start = i * 16;
             let block = GenericArray::clone_from_slice(&rest[start..start + 16]);
-            self.ghash.update(std::slice::from_ref(&block));
+            ghash.update(std::slice::from_ref(&block));
         }
         let leftover = &rest[nblocks * 16..];
         self.ghash_partial.extend_from_slice(leftover);
+    }
+}
+
+impl Drop for GcmEncryptStream {
+    fn drop(&mut self) {
+        self.j0.zeroize();
+        self.counter.zeroize();
+        self.ks_block.zeroize();
+        self.ks_off = 0;
+        self.ghash_partial.zeroize();
+        self.aad_len = 0;
+        self.ct_len = 0;
     }
 }
 

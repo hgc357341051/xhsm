@@ -16,7 +16,6 @@ default = ["engine-libsm"]
 engine-libsm = ["xhsm-core/engine-libsm"]
 engine-rustcrypto = ["xhsm-core/engine-rustcrypto"]
 sm9 = ["xhsm-core/sm9"]
-sm4-gcm = ["xhsm-core/sm4-gcm"]
 ecb = ["xhsm-core/ecb"]
 
 [dependencies]

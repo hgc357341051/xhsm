@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.5.0') {
+if (xhsm_version() !== '1.6.0') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -233,12 +233,20 @@ if (strpos($dump, '[xhsm: redacted]') === false) {
 }
 ok('__debugInfo redacted');
 
-// format / user_id aliases (profile-shaped options)
-$sigFmt = $sk->sign('alias', ['format' => 'DER_HEX', 'user_id' => '1234567812345678']);
-if (!$pk->verify('alias', $sigFmt, ['format' => 'DER_HEX', 'user_id' => '1234567812345678'])) {
-    fail('format/user_id option aliases');
+// user_id alias + sig×wire (legacy format/fmt removed in 1.6.0)
+$sigUid = $sk->sign('alias', [
+    'sig' => 'DER',
+    'wire' => 'HEX',
+    'user_id' => '1234567812345678',
+]);
+if (!$pk->verify('alias', $sigUid, [
+    'sig' => 'DER',
+    'wire' => 'HEX',
+    'user_id' => '1234567812345678',
+])) {
+    fail('user_id option alias');
 }
-ok('format + user_id aliases');
+ok('sig×wire + user_id alias');
 
 // Short / malformed SM2 ciphertext → ERR_AUTH (blur Decode vs Auth)
 try {
@@ -276,12 +284,18 @@ if (!$pk2->verify('bin-roundtrip', $sigBin)) {
 }
 ok('Encoding::BINARY import/export');
 
-// Mixing format with sig/wire rejected
+// Legacy welded format/fmt rejected (1.6.0)
 try {
-    $sk->sign('x', ['format' => 'DER_HEX', 'sig' => 'DER']);
-    fail('mixed format+sig should fail');
+    $sk->sign('x', ['format' => 'DER_HEX']);
+    fail('legacy format should fail');
 } catch (Xhsm\Exception $e) {
-    ok('reject mixed format+sig');
+    ok('reject legacy format');
+}
+try {
+    $sk->sign('x', ['fmt' => 'DER_HEX', 'sig' => 'DER']);
+    fail('legacy fmt should fail');
+} catch (Xhsm\Exception $e) {
+    ok('reject legacy fmt');
 }
 
 // High-s under default LowS → false (fixture from JS verify tests)

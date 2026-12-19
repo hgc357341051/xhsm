@@ -1,6 +1,6 @@
 //! SM2 engine trait — default delegates to [`crate::sm2`] free functions (libsm).
 
-use crate::format::{SigEncoding, Sm2CipherMode, Sm2SigPolicy};
+use crate::format::{SigEncoding, Sm2CipherMode};
 use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
 use crate::sm2::{self, KeyPair, Sm2EncryptOpts, Sm2SignOpts};
 use crate::Result;
@@ -8,31 +8,26 @@ use crate::Result;
 pub trait Sm2Engine {
     fn generate_keypair(&self) -> Result<KeyPair>;
 
-    fn sign(
-        &self,
-        sk: &Sm2PrivateKey,
-        data: &[u8],
-        encoding: SigEncoding,
-        policy: Sm2SigPolicy,
-    ) -> Result<Vec<u8>> {
+    /// Sign with encoding-only defaults (LowS + default user id). Policy / user id via
+    /// [`Self::sign_with_opts`] — matches free-function shorts.
+    fn sign(&self, sk: &Sm2PrivateKey, data: &[u8], encoding: SigEncoding) -> Result<Vec<u8>> {
         self.sign_with_opts(
             sk,
             data,
             Sm2SignOpts {
                 encoding,
-                policy,
                 ..Sm2SignOpts::sign_defaults()
             },
         )
     }
 
+    /// Verify with encoding-only defaults (LowS + default user id).
     fn verify(
         &self,
         pk: &Sm2PublicKey,
         data: &[u8],
         signature: &[u8],
         encoding: SigEncoding,
-        policy: Sm2SigPolicy,
     ) -> Result<bool> {
         self.verify_with_opts(
             pk,
@@ -40,7 +35,6 @@ pub trait Sm2Engine {
             signature,
             Sm2SignOpts {
                 encoding,
-                policy,
                 ..Sm2SignOpts::verify_defaults()
             },
         )
@@ -58,7 +52,14 @@ pub trait Sm2Engine {
     }
 
     fn decrypt(&self, sk: &Sm2PrivateKey, ct: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
-        self.decrypt_with_opts(sk, ct, mode)
+        self.decrypt_with_opts(
+            sk,
+            ct,
+            Sm2EncryptOpts {
+                mode,
+                uncompressed_c1_prefix: false,
+            },
+        )
     }
 
     /// Sign with explicit user id / encoding / policy.
@@ -86,11 +87,12 @@ pub trait Sm2Engine {
         opts: Sm2EncryptOpts,
     ) -> Result<Vec<u8>>;
 
+    /// Decrypt; uses [`Sm2EncryptOpts::mode`] (prefix flag ignored — decrypt dual-tries).
     fn decrypt_with_opts(
         &self,
         sk: &Sm2PrivateKey,
         ct: &[u8],
-        mode: Sm2CipherMode,
+        opts: Sm2EncryptOpts,
     ) -> Result<Vec<u8>>;
 
     /// Batch verify; default loops [`Self::verify_with_opts`].
@@ -163,9 +165,9 @@ impl Sm2Engine for DefaultSm2Engine {
         &self,
         sk: &Sm2PrivateKey,
         ct: &[u8],
-        mode: Sm2CipherMode,
+        opts: Sm2EncryptOpts,
     ) -> Result<Vec<u8>> {
-        sm2::decrypt(sk, ct, mode)
+        sm2::decrypt(sk, ct, opts.mode)
     }
 
     fn verify_many(

@@ -19,7 +19,7 @@ cargo build -p xhsm --release
 
 ```bash
 php -d extension=./target/release/libxhsm.so -r 'echo xhsm_version();'
-# 1.5.0
+# 1.6.0
 ```
 
 Optional SM9:
@@ -36,7 +36,7 @@ Workspace crates:
 | `xhsm-core` | Pure Rust primitives (`cargo test -p xhsm-core`) |
 | `xhsm` (`crates/xhsm-php`) | Thin PHP cdylib |
 
-Cargo features: `engine-libsm` (**default on**), `engine-rustcrypto` (default **off**, Rust `Sm2Engine` only). Also default-off: `sm9` (in-memory SM9 via libsmx), `ecb`. `sm4-gcm` is a no-op alias (GCM is always built; hand-rolled + KAT-locked).
+Cargo features: `engine-libsm` (**default on**), `engine-rustcrypto` (default **off**, Rust `Sm2Engine` only). Also default-off: `sm9` (in-memory SM9 via libsmx), `ecb`. SM4-GCM is always built (hand-rolled + KAT-locked).
 
 ## Quick start (key-centric)
 

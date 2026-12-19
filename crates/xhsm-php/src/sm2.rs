@@ -1,9 +1,11 @@
 use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
-use xhsm_core::sm2;
+use xhsm_core::engine::{DefaultSm2Engine, Sm2Engine};
 
 use crate::exception::{guard, map_err};
 use crate::key_handles::{Sm2KeyPair, Sm2PrivateKeyHandle, Sm2PublicKeyHandle};
+
+const ENGINE: DefaultSm2Engine = DefaultSm2Engine;
 
 #[php_class]
 #[php(name = "Xhsm\\Sm2")]
@@ -28,7 +30,7 @@ impl Sm2 {
     #[php(name = "generateKeyPair")]
     pub fn generate_key_pair() -> Result<Sm2KeyPair, PhpException> {
         guard(|| {
-            let kp = sm2::generate_keypair().map_err(map_err)?;
+            let kp = ENGINE.generate_keypair().map_err(map_err)?;
             Ok(Sm2KeyPair {
                 sk: Sm2PrivateKeyHandle {
                     inner: kp.private_key,

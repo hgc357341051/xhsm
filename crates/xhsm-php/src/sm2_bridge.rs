@@ -48,7 +48,14 @@ pub fn decrypt_with_sk(
         let parsed = parse_cipher_opts(options)?;
         let ct = decode_wire(data.as_slice(), parsed.wire).map_err(map_decrypt_err)?;
         let pt = ENGINE
-            .decrypt_with_opts(sk, &ct, parsed.mode)
+            .decrypt_with_opts(
+                sk,
+                &ct,
+                Sm2EncryptOpts {
+                    mode: parsed.mode,
+                    uncompressed_c1_prefix: false,
+                },
+            )
             .map_err(map_decrypt_err)?;
         Ok(PhpBytes(pt))
     })

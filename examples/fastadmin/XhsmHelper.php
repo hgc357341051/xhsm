@@ -226,14 +226,10 @@ final class XhsmHelper
     /** @return array<string,mixed> */
     private static function signOpts(array $p): array
     {
-        $fmt = (string) ($p['format'] ?? $p['fmt'] ?? '');
-        $opts = [];
-        if ($fmt !== '') {
-            $opts['format'] = $fmt; // legacy combined token (also accepts fmt)
-        } else {
-            $opts['sig'] = (string) ($p['sig'] ?? 'DER');
-            $opts['wire'] = (string) ($p['wire'] ?? 'HEX');
-        }
+        $opts = [
+            'sig' => (string) ($p['sig'] ?? 'DER'),
+            'wire' => (string) ($p['wire'] ?? 'HEX'),
+        ];
         if (isset($p['user_id']) || isset($p['userId'])) {
             $opts['user_id'] = (string) ($p['user_id'] ?? $p['userId']);
         }

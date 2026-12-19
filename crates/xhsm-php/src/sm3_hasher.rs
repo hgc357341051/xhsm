@@ -11,13 +11,19 @@ pub struct Sm3Hasher {
     inner: Option<CoreHasher>,
 }
 
+impl Sm3Hasher {
+    pub(crate) fn from_core(hasher: CoreHasher) -> Self {
+        Self {
+            inner: Some(hasher),
+        }
+    }
+}
+
 #[php_impl]
 impl Sm3Hasher {
     #[php(constructor)]
     pub fn new() -> Self {
-        Self {
-            inner: Some(CoreHasher::new()),
-        }
+        Self::from_core(CoreHasher::new())
     }
 
     /// Append binary `$data` to the running SM3 digest.

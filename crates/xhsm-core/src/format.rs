@@ -2,7 +2,7 @@
 
 use crate::error::{Error, Result};
 
-/// Combined signature + wire pair (v1.1 preferred over welded [`Format`]).
+/// Combined signature + wire pair (v1.1+ preferred API).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SigWire {
     pub sig: SigEncoding,
@@ -21,79 +21,6 @@ impl SigWire {
 
     pub fn from_parts(sig: SigEncoding, wire: WireEncoding) -> Self {
         Self::new(sig, wire)
-    }
-}
-
-#[allow(deprecated)]
-impl From<Format> for SigWire {
-    fn from(f: Format) -> Self {
-        Self {
-            sig: f.sig_encoding(),
-            wire: f.wire_encoding(),
-        }
-    }
-}
-
-/// Legacy welded signature×wire tokens (`DER_HEX`, …). Prefer [`SigWire`].
-///
-/// Soft-deprecated since 1.5.0: keep for profile/`fmt` parse paths; new code
-/// should use orthogonal [`SigEncoding`] × [`WireEncoding`].
-#[deprecated(
-    since = "1.5.0",
-    note = "use SigWire / SigEncoding × WireEncoding; Format is legacy Hex/Base64 welded tokens"
-)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Format {
-    /// ASN.1 DER signature, hex-encoded at the boundary.
-    DerHex,
-    /// RAW r||s (64 bytes), hex-encoded at the boundary.
-    RawHex,
-    /// ASN.1 DER signature, Base64-encoded at the boundary.
-    DerBase64,
-    /// RAW r||s, Base64-encoded at the boundary.
-    RawBase64,
-}
-
-#[allow(deprecated)]
-impl Format {
-    /// Map orthogonal parts onto a legacy welded token when possible.
-    ///
-    /// Binary / Base64Url cannot be represented as [`Format`]; use [`SigWire`] instead.
-    pub fn from_parts(sig: SigEncoding, wire: WireEncoding) -> Result<Self> {
-        match (sig, wire) {
-            (SigEncoding::Der, WireEncoding::Hex) => Ok(Self::DerHex),
-            (SigEncoding::Raw, WireEncoding::Hex) => Ok(Self::RawHex),
-            (SigEncoding::Der, WireEncoding::Base64) => Ok(Self::DerBase64),
-            (SigEncoding::Raw, WireEncoding::Base64) => Ok(Self::RawBase64),
-            (_, WireEncoding::Base64Url | WireEncoding::Binary) => Err(Error::unsupported(
-                "use SigWire for Base64Url/Binary; Format is legacy Hex/Base64 only",
-            )),
-        }
-    }
-
-    /// Legacy combined tokens (`DER_HEX`, …). Prefer [`SigWire`].
-    pub fn parse(s: &str) -> Result<Self> {
-        match s {
-            "DER_HEX" | "der-hex" | "DER-HEX" => Ok(Self::DerHex),
-            "RAW_HEX" | "raw-hex" | "RAW-HEX" => Ok(Self::RawHex),
-            "DER_BASE64" | "der-base64" | "DER-BASE64" => Ok(Self::DerBase64),
-            "RAW_BASE64" | "raw-base64" | "RAW-BASE64" => Ok(Self::RawBase64),
-            _ => Err(Error::invalid_param("unsupported format")),
-        }
-    }
-
-    pub const fn sig_encoding(self) -> SigEncoding {
-        match self {
-            Self::DerHex | Self::DerBase64 => SigEncoding::Der,
-            Self::RawHex | Self::RawBase64 => SigEncoding::Raw,
-        }
-    }
-
-    pub const fn wire_encoding(self) -> WireEncoding {
-        match self {
-            Self::DerHex | Self::RawHex => WireEncoding::Hex,
-            Self::DerBase64 | Self::RawBase64 => WireEncoding::Base64,
-        }
     }
 }
 

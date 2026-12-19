@@ -1,6 +1,6 @@
 # Threat model (short)
 
-## In scope (1.3.0+ / 1.5.0)
+## In scope (1.3.0+ / 1.6.0)
 
 - Integrity of SM2-PKE via C3 check (`ERR_AUTH` on tamper)
 - No padding-oracle detail on CBC/ECB decrypt failures (blurred message)
@@ -19,14 +19,14 @@
 - Prefer `Sm3::hmacVerify` / core `hmac_verify` over raw `==` on HMAC tags
 - SM4-ECB requires `allow_insecure_ecb=true` / `allowInsecureEcb` even if Cargo feature `ecb` is enabled (feature alone is not a silent bypass)
 - SM2-PKE / SM9 reject plaintext / ciphertext above **1 MiB** before KDF (DoS bound; ≥1.4.0)
-- SM4 one-shot reject plaintext / ciphertext above **16 MiB** (DoS bound; ≥1.5.0); prefer CTR/GCM streams for larger bodies
+- SM4 one-shot reject plaintext / ciphertext / **AAD** above **16 MiB** (DoS bound; ≥1.5.0 / AAD ≥1.6.0); CTR/GCM streams capped at **256 MiB** (≥1.6.0)
 - SM2-PKE wire layout (arrange/split/ASN.1/GmSSL dual-try/size) is shared across libsm + RustCrypto (≥1.5.0)
 
 ## Out of scope / documented limits
 
 - Full side-channel resistance of SM2 verify / scalar mul (depends on libsm)
 - Hand-rolled SM4-GCM locked to GB/T 36624-2018 §C.5 + RFC 8998 §A.1 (`xhsm-core` unit tests / `kat/`)
-- Feature `sm4-gcm` is a no-op alias (GCM is always compiled in)
+- GCM decrypt stream (tag-last wire; intentional one-shot)
 - Windows builds may need nightly (`abi_vectorcall`); see `.cargo/config.toml`
 - Zend-string key material may linger in the PHP allocator until overwritten — application must not log keys; do not cache handles keyed by hex material; prefer env-name caches / BINARY import
 - Experimental `xhsm.scrub_zend_strings=1` best-effort wipes **unique non-interned** strings after key copy; COW / shared / interned buffers are **not** wiped (often no-op under normal call ABI / `getenv`); Base64-decode temp buffers are more likely scrubbable

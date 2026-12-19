@@ -8,10 +8,7 @@
 use ext_php_rs::types::array::ArrayKey;
 use ext_php_rs::types::ZendHashTable;
 use xhsm_core::error::{Error, Result};
-#[allow(deprecated)]
-use xhsm_core::format::{
-    Format as CoreFormat, SigEncoding, SigWire, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding,
-};
+use xhsm_core::format::{SigEncoding, SigWire, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding};
 use xhsm_core::sm2;
 use xhsm_core::sm4::Sm4Options;
 
@@ -111,23 +108,12 @@ pub fn parse_sm2_cipher_options(ht: &ZendHashTable) -> Result<Sm2CipherOptions> 
     })
 }
 
-/// Accept `sig`+`wire`, or legacy combined `fmt` / `format` (`DER_HEX`, …).
-/// Mixing welded `format`/`fmt` with orthogonal `sig`/`wire` is rejected.
+/// Accept orthogonal `sig`+`wire` only (legacy welded `fmt`/`format` removed in 1.6.0).
 fn parse_sig_wire(ht: &ZendHashTable) -> Result<SigWire> {
-    let has_fmt = require_string(ht, "fmt")?
-        .or(require_string(ht, "format")?)
-        .is_some();
-    let has_ortho = require_string(ht, "sig")?.is_some() || require_string(ht, "wire")?.is_some();
-    if has_fmt && has_ortho {
+    if require_string(ht, "fmt")?.is_some() || require_string(ht, "format")?.is_some() {
         return Err(Error::invalid_param(
-            "do not mix format/fmt with sig/wire; pick one vocabulary",
+            "legacy format/fmt removed; use sig+wire (SigEncoding × WireEncoding)",
         ));
-    }
-    if let Some(fmt) = require_string(ht, "fmt")?.or(require_string(ht, "format")?) {
-        #[allow(deprecated)]
-        {
-            return Ok(CoreFormat::parse(&fmt)?.into());
-        }
     }
     let sig = match require_string(ht, "sig")? {
         Some(s) => SigEncoding::parse(&s)?,

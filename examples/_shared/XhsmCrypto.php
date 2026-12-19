@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Shared thin helper for xhsm ≥ 1.5.0 — bootstrap import once, reuse opaque handles.
+ * Shared thin helper for xhsm ≥ 1.6.0 — bootstrap import once, reuse opaque handles.
  * Not a Packagist SDK. Framework examples require this file.
  *
  * Do **not** cache handles keyed by key hex (hex would linger as array keys in
@@ -11,7 +11,7 @@ declare(strict_types=1);
  *
  * Default bootstrap encoding is **BASE64** (Base64 of raw key bytes → Encoding::BINARY).
  * Prod with `xhsm.allow_hex_keys=0`: use BASE64 or BINARY — not HEX.
- * Pass `format`/`fmt` in sign/verify opts without also injecting `sig`/`wire`.
+ * Sign/verify opts use orthogonal `sig`+`wire` (legacy format/fmt removed in 1.6.0).
  * One-shot HEX→BINARY migration (needs allow_hex_keys=1 once):
  *   $bin = $sk->export(Xhsm\Encoding::BINARY);
  *   // file_put_contents('sk.bin', $bin)  OR  base64_encode($bin) into env
@@ -114,17 +114,13 @@ final class XhsmCrypto
     }
 
     /**
-     * Merge DER×HEX defaults only when caller did not pick legacy format/fmt
-     * (mixing format with sig/wire is rejected by the extension).
+     * Merge DER×HEX defaults when caller omitted sig/wire.
      *
      * @param array<string,mixed> $opts
      * @return array<string,mixed>
      */
     private static function withSignDefaults(array $opts): array
     {
-        if (array_key_exists('format', $opts) || array_key_exists('fmt', $opts)) {
-            return $opts;
-        }
         return $opts + [
             'sig' => \Xhsm\Sig::DER,
             'wire' => \Xhsm\Wire::HEX,

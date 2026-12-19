@@ -21,8 +21,6 @@ engine-rustcrypto = ["dep:sm2-rc"]
 # SM9 identity-based crypto (in-memory keys via libsmx; no tempfile / no panic-as-API).
 # Default-off — enable with `--features sm9`.
 sm9 = ["dep:libsmx", "dep:rand_core", "dep:zeroize_derive"]
-# Historical alias — GCM is always compiled in; kept so old feature lines still resolve.
-sm4-gcm = []
 # Allow SM4-ECB without an explicit insecure flag (not recommended).
 ecb = []
 

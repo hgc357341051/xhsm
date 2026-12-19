@@ -6,7 +6,6 @@ use cipher::generic_array::GenericArray;
 use sm4::Sm4 as Sm4Cipher;
 use zeroize::Zeroize;
 
-use crate::codec;
 use crate::error::{Error, Result};
 use crate::format::Sm4Mode;
 use crate::keys::Sm4Key;
@@ -22,12 +21,19 @@ type Sm4Ctr = ctr::Ctr128BE<Sm4Cipher>;
 /// Blurred decrypt failure (CBC/ECB padding oracle mitigation).
 const DECRYPT_FAILED: &str = "SM4 decrypt failed";
 
-/// Max one-shot plaintext / ciphertext body (DoS bound). Prefer CTR/GCM streams
-/// for larger bodies. Checked before cipher init / full allocs.
+/// Max one-shot plaintext / ciphertext body / AAD (DoS bound). Prefer CTR/GCM
+/// streams for larger bodies. Checked before cipher init / full allocs.
 pub const MAX_PLAINTEXT: usize = 16 << 20; // 16 MiB
 
 /// Max one-shot ciphertext (includes GCM tag / PKCS7 pad slack).
 pub const MAX_CIPHERTEXT: usize = MAX_PLAINTEXT + 32;
+
+/// Max cumulative plaintext for CTR / GCM encrypt streams (practical DoS bound).
+/// One-shot stays at [`MAX_PLAINTEXT`]; streams are the large-body path.
+pub const MAX_STREAM_PLAINTEXT: usize = 256 << 20; // 256 MiB
+
+/// Max AAD for one-shot GCM and GCM encrypt streams (aligned with body cap).
+pub const MAX_AAD: usize = MAX_PLAINTEXT;
 
 /// Options for SM4 encrypt/decrypt.
 #[derive(Debug, Clone, Copy)]
@@ -49,6 +55,7 @@ impl Default for Sm4Options {
 /// Incremental SM4-CTR (encrypt ≡ decrypt). Prefer one-shot [`encrypt`] for small buffers.
 pub struct CtrStream {
     cipher: Sm4Ctr,
+    processed: usize,
 }
 
 impl CtrStream {
@@ -59,20 +66,39 @@ impl CtrStream {
         let iv_ga = GenericArray::from_slice(iv);
         Ok(Self {
             cipher: Sm4Ctr::new(key_ga, iv_ga),
+            processed: 0,
         })
     }
 
     /// Apply keystream to a chunk (XOR). Allocates a new buffer.
-    pub fn update(&mut self, data: &[u8]) -> Vec<u8> {
+    pub fn update(&mut self, data: &[u8]) -> Result<Vec<u8>> {
         let mut buf = data.to_vec();
-        self.update_inplace(&mut buf);
-        buf
+        self.update_inplace(&mut buf)?;
+        Ok(buf)
     }
 
     /// Apply keystream in place (no allocation).
-    pub fn update_inplace(&mut self, data: &mut [u8]) {
+    pub fn update_inplace(&mut self, data: &mut [u8]) -> Result<()> {
         use ctr::cipher::StreamCipher;
+        let new_len = self
+            .processed
+            .checked_add(data.len())
+            .ok_or_else(|| Error::invalid_param("CTR stream plaintext too large"))?;
+        if new_len > MAX_STREAM_PLAINTEXT {
+            return Err(Error::invalid_param(
+                "CTR stream plaintext exceeds MAX_STREAM_PLAINTEXT",
+            ));
+        }
         self.cipher.apply_keystream(data);
+        self.processed = new_len;
+        Ok(())
+    }
+}
+
+impl Drop for CtrStream {
+    fn drop(&mut self) {
+        // Best-effort: wipe the processed counter (cipher key state is opaque).
+        self.processed = 0;
     }
 }
 
@@ -92,10 +118,6 @@ pub fn generate_iv(mode: Sm4Mode) -> Result<Vec<u8>> {
     Ok(buf)
 }
 
-pub fn generate_iv_hex(mode: Sm4Mode) -> Result<String> {
-    Ok(codec::hex_encode(&generate_iv(mode)?))
-}
-
 pub fn encrypt(
     key: &Sm4Key,
     iv: &[u8],
@@ -106,6 +128,9 @@ pub fn encrypt(
     check_ecb_policy(opts)?;
     if plaintext.len() > MAX_PLAINTEXT {
         return Err(Error::invalid_param("SM4 plaintext exceeds MAX_PLAINTEXT"));
+    }
+    if aad.len() > MAX_AAD {
+        return Err(Error::invalid_param("SM4 AAD exceeds MAX_AAD"));
     }
     match opts.mode {
         Sm4Mode::Ecb => {
@@ -134,8 +159,7 @@ pub fn encrypt(
             cipher.apply_keystream(&mut buf);
             Ok(buf)
         }
-        // GCM is always available (hand-rolled CTR+GHASH). Feature `sm4-gcm` is
-        // retained as a no-op alias for older docs — do not treat it as a gate.
+        // GCM is always available (hand-rolled CTR+GHASH).
         Sm4Mode::Gcm => gcm::encrypt(key.as_bytes(), iv, plaintext, aad),
     }
 }
@@ -151,6 +175,9 @@ pub fn decrypt(
     check_ecb_policy(opts)?;
     if ciphertext.len() > MAX_CIPHERTEXT {
         // Blur oversize with other decrypt failures (no length oracle).
+        return Err(Error::auth("decrypt failed"));
+    }
+    if aad.len() > MAX_AAD {
         return Err(Error::auth("decrypt failed"));
     }
     let result = match opts.mode {
@@ -335,12 +362,12 @@ mod tests {
         let oneshot = encrypt(&key, &iv, pt, opts, &[]).unwrap();
         let mut stream = CtrStream::new(&key, &iv).unwrap();
         let mut streamed = Vec::new();
-        streamed.extend_from_slice(&stream.update(&pt[..10]));
-        streamed.extend_from_slice(&stream.update(&pt[10..]));
+        streamed.extend_from_slice(&stream.update(&pt[..10]).unwrap());
+        streamed.extend_from_slice(&stream.update(&pt[10..]).unwrap());
         assert_eq!(streamed, oneshot);
         // Decrypt with a fresh stream
         let mut dec = CtrStream::new(&key, &iv).unwrap();
-        assert_eq!(dec.update(&streamed), pt);
+        assert_eq!(dec.update(&streamed).unwrap(), pt);
     }
 
     #[test]
@@ -350,11 +377,34 @@ mod tests {
         let mut buf = b"inplace-ctr".to_vec();
         let expected = {
             let mut s = CtrStream::new(&key, &iv).unwrap();
-            s.update(&buf)
+            s.update(&buf).unwrap()
         };
         let mut s = CtrStream::new(&key, &iv).unwrap();
-        s.update_inplace(&mut buf);
+        s.update_inplace(&mut buf).unwrap();
         assert_eq!(buf, expected);
+    }
+
+    #[test]
+    fn oneshot_rejects_oversize_aad() {
+        let key = Sm4Key::from_hex("0123456789abcdeffedcba9876543210").unwrap();
+        let iv = [0u8; 12];
+        let opts = Sm4Options {
+            mode: Sm4Mode::Gcm,
+            allow_insecure_ecb: false,
+        };
+        let big_aad = vec![0u8; MAX_AAD + 1];
+        assert_eq!(
+            encrypt(&key, &iv, b"pt", opts, &big_aad)
+                .err()
+                .map(|e| e.kind()),
+            Some(crate::error::ErrorKind::InvalidParam)
+        );
+        assert_eq!(
+            decrypt(&key, &iv, &[0u8; 32], opts, &big_aad)
+                .err()
+                .map(|e| e.kind()),
+            Some(crate::error::ErrorKind::Auth)
+        );
     }
 
     #[test]

@@ -1,8 +1,9 @@
-# Migrating 1.0 / 1.1 → 1.2.x / 1.3.x / 1.4.x / 1.5.0
+# Migrating 1.0 / 1.1 → 1.2.x / 1.3.x / 1.4.x / 1.5.x / 1.6.0
 
 Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and mixed-format reject.
 **1.4.0** breaks Rust combinatorial SM2 free fns (`sign_with_id_and_policy`, …); PHP options arrays unchanged.
 **1.5.0** breaks Rust batch short signatures / removes `decrypt_auto` / soft-deprecates `Format`; PHP options arrays unchanged.
+**1.6.0** breaks Rust `Sm2Engine` / removes `Format`; PHP/JS reject legacy `fmt`/`format` (use `sig`+`wire`).
 
 | Topic | Change |
 |-------|--------|
@@ -11,19 +12,20 @@ Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and m
 | HEX gate | **Default `allow_hex_keys=1`** (compat). Prod **should** set `=0` in `php.ini` (SYSTEM) to deny HEX import/export |
 | Prod HEX=0 | Prefer env `key_encoding=BASE64` (Base64 of raw key bytes) or file BINARY; one-shot migrate while HEX still allowed |
 | Zend scrub | Optional `xhsm.scrub_zend_strings=1` — experimental; often no-op under COW; BASE64→decode can yield a unique buffer scrub can wipe |
-| Profile | Unknown keys / wrong-typed values throw; `kind` accepted as alias of `alg`; **no** `format`+`sig`/`wire` mix; optional `key_encoding`, PKE `c1Prefix` |
-| Options | Wrong-typed present keys rejected (≥ 1.2.5); `format` ≡ `fmt`; `user_id` ≡ `userId`; AAD binary-safe; PKE `c1Prefix` |
+| Profile | Unknown keys / wrong-typed values throw; `kind` accepted as alias of `alg`; **no** legacy `format`/`fmt` (≥1.6.0); optional `key_encoding`, PKE `c1Prefix` |
+| Options | Wrong-typed present keys rejected (≥ 1.2.5); `sig`+`wire` only (≥1.6.0); `user_id` ≡ `userId`; AAD binary-safe; PKE `c1Prefix` |
 | Decrypt | Core + PHP blur wire/IV/malformed/auth → `Auth` / `ERR_AUTH`; PKE accepts optional leading `04` C1 |
 | Public key | Off-curve / malformed points rejected at **import** (≥ 1.2.4) |
 | HMAC | Prefer `Sm3::hmacVerify` (constant-time) over string `==` |
-| JS | Prefer `{ sig, wire }` (defaults DER×HEX); **LowS** + `LOW-S`; unknown policy throws; peer `sm-crypto` ^0.5 |
+| JS | `{ sig, wire }` only (defaults DER×HEX); **LowS** + `LOW-S`; unknown policy throws; peer `sm-crypto` ^0.5 |
 | Examples | `_shared` / FastAdmin / Symfony support HEX\|BASE64\|BINARY bootstrap |
 | Backends (1.3) | Cargo `engine-libsm` **default on**; `engine-rustcrypto` **default off** (Rust `Sm2Engine` only). PHP Binary/Wire unchanged |
-| Version | `xhsm_version()` → `1.5.0` |
+| Version | `xhsm_version()` → `1.6.0` |
 | SM9 (1.3.1+) | Still **off** unless `--features sm9`. Opaque in-memory handles (libsmx); no 0.1 tempfile PEM. Profile `sm9_sign` / `sm9_enc` only when feature on. Decrypt ErrorKind blurred (≥1.3.2). |
 | 1.3.3 expand | `Sm4Gcm` encrypt stream; `signMany` / `verifyMany`; Profile `alg()`/`get()`; `_shared` SM4/PKE; JS `verifyMany` + Sig×Wire matrix vector |
 | 1.4.0 reshape | Rust: prefer `sm2::sign_with_opts` / `verify_with_opts` (and `*_many_with_opts`); `decrypt` routes Asn1; PKE/SM9 `MAX_PLAINTEXT` = 1 MiB. PHP: same options API; bridge uses `DefaultSm2Engine` |
 | 1.5.0 reshape | Shared `sm2::wire`; SM4 one-shot 16 MiB; PHP SM3/SM4/SM9 → Engine; `sign_many`/`verify_many` encoding-only; `decrypt_auto` removed; `Format` deprecated |
+| 1.6.0 reshape | `Sm2Engine` encoding-only shorts; `decrypt_with_opts(opts)`; `Format` hard-removed; SM4 AAD 16 MiB + stream 256 MiB; no `sm4-gcm` feature |
 
 ### Rust 1.3 → 1.4
 
@@ -44,6 +46,17 @@ Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and m
 | `with_uncompressed_c1_prefix` public | `Sm2EncryptOpts.uncompressed_c1_prefix` (helper `pub(crate)`) |
 | `Format` first-class | `#[deprecated]` — prefer `SigWire` |
 | SM4 one-shot uncapped | reject `> 16 MiB` plaintext / oversize CT |
+
+### Rust / PHP / JS 1.5 → 1.6
+
+| 1.5 | 1.6 |
+|-----|-----|
+| `Sm2Engine::sign(…, encoding, policy)` | `sign(…, encoding)` or `sign_with_opts` |
+| `decrypt_with_opts(sk, ct, mode)` | `decrypt_with_opts(sk, ct, Sm2EncryptOpts { mode, .. })` |
+| `Format` / profile `fmt`/`format` | removed — use `sig`+`wire` |
+| SM4 AAD uncapped / GCM inner ~64 GiB | AAD ≤ 16 MiB; streams ≤ 256 MiB |
+| `CtrStream::update` → `Vec` | → `Result<Vec>` |
+| feature `sm4-gcm` | removed (GCM always on) |
 
 ## Hardened prod: `xhsm.allow_hex_keys=0`
 
