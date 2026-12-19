@@ -159,6 +159,19 @@ fn asn1_decrypt_does_not_reenter_gmssl_dual_try() {
 }
 
 #[test]
+fn asn1_decrypt_blurs_parse_and_tamper() {
+    let kp = generate_keypair().unwrap();
+    let mut ct = encrypt(&kp.public_key, b"asn1-blur", Sm2CipherMode::Asn1).unwrap();
+    // Garbage DER → same Auth as integrity tamper (no format oracle).
+    let garbage = decrypt_auto(&kp.private_key, b"\x30\x00", Sm2CipherMode::Asn1).unwrap_err();
+    assert_eq!(garbage.kind(), crate::error::ErrorKind::Auth);
+    // Flip a late byte (cipher / hash region) — still Auth.
+    *ct.last_mut().unwrap() ^= 0x01;
+    let tamper = decrypt_auto(&kp.private_key, &ct, Sm2CipherMode::Asn1).unwrap_err();
+    assert_eq!(tamper.kind(), crate::error::ErrorKind::Auth);
+}
+
+#[test]
 fn empty_user_id_rejected() {
     let kp = generate_keypair().unwrap();
     let err = sign_with_id(&kp.private_key, b"m", "", SigEncoding::Der).unwrap_err();

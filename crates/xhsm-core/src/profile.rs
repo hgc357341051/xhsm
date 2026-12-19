@@ -210,6 +210,15 @@ fn validate_sm2_sign(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
     {
         Format::parse(fmt)?;
     }
+    for k in ["user_id", "userId", "sk_env", "pk_env"] {
+        if let Some(s) = map.get(k).and_then(|v| v.as_str()) {
+            if s.is_empty() {
+                return Err(Error::invalid_param(
+                    "profile string key must be non-empty when set",
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -219,12 +228,31 @@ fn validate_sm2_pke(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
     }
     require_bool_if_present(map, "c1Prefix")?;
     require_bool_if_present(map, "c1_prefix")?;
+    if let (Some(a), Some(b)) = (
+        map.get("c1Prefix").and_then(|v| v.as_bool()),
+        map.get("c1_prefix").and_then(|v| v.as_bool()),
+    ) {
+        if a != b {
+            return Err(Error::invalid_param(
+                "c1Prefix and c1_prefix disagree; set only one",
+            ));
+        }
+    }
     validate_key_encoding(map)?;
     if let Some(m) = map.get("mode").and_then(|v| v.as_str()) {
         Sm2CipherMode::parse(m)?;
     }
     if let Some(w) = map.get("wire").and_then(|v| v.as_str()) {
         WireEncoding::parse(w)?;
+    }
+    for k in ["sk_env", "pk_env"] {
+        if let Some(s) = map.get(k).and_then(|v| v.as_str()) {
+            if s.is_empty() {
+                return Err(Error::invalid_param(
+                    "profile string key must be non-empty when set",
+                ));
+            }
+        }
     }
     Ok(())
 }
@@ -321,6 +349,17 @@ mod tests {
     #[test]
     fn rejects_bad_key_encoding() {
         let m = str_map(&[("alg", "sm4"), ("mode", "GCM"), ("key_encoding", "PEM")]);
+        assert!(validate(&m).is_err());
+    }
+
+    #[test]
+    fn rejects_empty_sk_env_and_conflicting_c1_prefix() {
+        let m = str_map(&[("alg", "sm2_pke"), ("sk_env", "")]);
+        assert!(validate(&m).is_err());
+        let mut m = BTreeMap::new();
+        m.insert("alg".into(), ProfileValue::Str("sm2_pke".into()));
+        m.insert("c1Prefix".into(), ProfileValue::Bool(true));
+        m.insert("c1_prefix".into(), ProfileValue::Bool(false));
         assert!(validate(&m).is_err());
     }
 }

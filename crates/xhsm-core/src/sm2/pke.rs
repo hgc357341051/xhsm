@@ -258,6 +258,11 @@ fn split_cipher(ciphertext: &[u8], mode: Sm2CipherMode) -> Result<(&[u8], &[u8],
 }
 
 fn decrypt_asn1(sk: &Sm2PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>> {
+    // Blur parse/length Decode and crypto Auth together — no ASN.1 format oracle.
+    decrypt_asn1_inner(sk, ciphertext).map_err(Error::blur_decrypt)
+}
+
+fn decrypt_asn1_inner(sk: &Sm2PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>> {
     let (x, y, c3, c2) = yasna::parse_der(ciphertext, |reader| {
         reader.read_sequence(|reader| {
             let x = reader.next().read_biguint()?;
@@ -286,7 +291,7 @@ fn decrypt_asn1(sk: &Sm2PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>> {
     packed.extend_from_slice(&c3);
     packed.extend_from_slice(&c2);
     // Fixed C1 only — do not re-enter GmSSL dual-try on reconstructed wire.
-    decrypt_fixed_c1(sk, &packed, Sm2CipherMode::C1C3C2).map_err(Error::blur_decrypt)
+    decrypt_fixed_c1(sk, &packed, Sm2CipherMode::C1C3C2)
 }
 
 /// Public decrypt entry that routes ASN.1 safely (no upstream unwrap panic).
