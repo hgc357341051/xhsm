@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.7 — Opaque PHP key handles + binding refactor
+
+### Added
+
+- `Xhsm\Sm2PrivateKey`, `Sm2PublicKey`, `Sm4Key` opaque handles (`fromHex`, crypto methods on the object)
+- `Sm2::generateKeyPairHandles()` → `Sm2KeyPair` with `getPrivateKey()` / `getPublicKey()`
+- Private handles redact `__toString` / `echo` as `[xhsm: redacted]`
+
+### Changed
+
+- PHP extension: `util`, `sm2_bridge`, and shared SM4 paths dedupe hex-era static methods vs handles
+- `xhsm-core` `from_hex`: wipe temporary decode buffers after key material is copied into zeroizing newtypes
+
 ## 0.2.6 — xhsm-verify entry dedupe
 
 ### Changed

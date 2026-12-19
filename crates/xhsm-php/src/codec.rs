@@ -3,6 +3,7 @@ use ext_php_rs::prelude::*;
 use xhsm_core::codec;
 
 use crate::exception::{guard, map_err};
+use crate::util::bytes_to_php_binary;
 
 #[php_class]
 #[php(name = "Xhsm\\Codec")]
@@ -21,7 +22,7 @@ impl Codec {
         // Returns binary string (may contain NUL bytes) — Binary-first.
         guard(|| {
             let bytes = codec::hex_decode(&hex).map_err(map_err)?;
-            Ok(unsafe { String::from_utf8_unchecked(bytes) })
+            Ok(bytes_to_php_binary(bytes))
         })
     }
 
@@ -34,7 +35,7 @@ impl Codec {
     pub fn base64_decode(data: String) -> Result<String, PhpException> {
         guard(|| {
             let bytes = codec::base64_decode(&data).map_err(map_err)?;
-            Ok(unsafe { String::from_utf8_unchecked(bytes) })
+            Ok(bytes_to_php_binary(bytes))
         })
     }
 }

@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 0.2.6 (Binary-first).
+ * IDE stubs for xhsm 0.2.7 (Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -73,6 +73,9 @@ namespace Xhsm {
          */
         public static function generateKeyPair(): array {}
 
+        /** @throws Exception */
+        public static function generateKeyPairHandles(): Sm2KeyPair {}
+
         /**
          * @param string $publicKeyHex uncompressed hex (64 or 65 bytes / with optional 04)
          * @param string $data binary plaintext
@@ -125,6 +128,47 @@ namespace Xhsm {
 
         /** @param array<string, mixed> $options mode */
         public static function decryptWithOptions(string $privateKeyHex, string $ciphertextHex, array $options): string {}
+    }
+
+    class Sm2KeyPair
+    {
+        public function getPrivateKey(): Sm2PrivateKey {}
+        public function getPublicKey(): Sm2PublicKey {}
+    }
+
+    /**
+     * Opaque SM2 private key (preferred over long-lived hex in PHP variables).
+     */
+    class Sm2PrivateKey
+    {
+        public static function fromHex(string $hex): self {}
+        /** @throws Exception */
+        public function toHex(): string {}
+        public function sign(string $data, ?string $fmt = Format::DER_HEX, ?string $sigPolicy = Sm2::SIG_POLICY_LOW_S): string {}
+        public function signWithId(string $data, string $userId, ?string $fmt = Format::DER_HEX, ?string $sigPolicy = Sm2::SIG_POLICY_LOW_S): string {}
+        public function signWithOptions(string $data, array $options): string {}
+        public function decrypt(string $ciphertextHex, ?string $mode = Sm2::CIPHER_C1C3C2): string {}
+        public function decryptWithOptions(string $ciphertextHex, array $options): string {}
+    }
+
+    class Sm2PublicKey
+    {
+        public static function fromHex(string $hex): self {}
+        public function toHex(): string {}
+        public function encrypt(string $data, ?string $mode = Sm2::CIPHER_C1C3C2): string {}
+        public function encryptWithOptions(string $data, array $options): string {}
+        public function verify(string $data, string $signature, ?string $fmt = Format::DER_HEX, ?string $sigPolicy = Sm2::SIG_POLICY_PERMISSIVE): bool {}
+        public function verifyWithId(string $data, string $signature, string $userId, ?string $fmt = Format::DER_HEX, ?string $sigPolicy = Sm2::SIG_POLICY_PERMISSIVE): bool {}
+        public function verifyWithOptions(string $data, string $signature, array $options): bool {}
+    }
+
+    class Sm4Key
+    {
+        public static function fromHex(string $hex): self {}
+        public function encrypt(string $ivHex, string $data, ?string $mode = Sm4::MODE_CBC, ?string $aad = null, ?bool $allowInsecureEcb = false): string {}
+        public function decrypt(string $ivHex, string $dataHex, ?string $mode = Sm4::MODE_CBC, ?string $aad = null, ?bool $allowInsecureEcb = false): string {}
+        public function encryptWithOptions(string $ivHex, string $data, array $options): string {}
+        public function decryptWithOptions(string $ivHex, string $dataHex, array $options): string {}
     }
 
     class Sm3

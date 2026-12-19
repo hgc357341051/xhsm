@@ -45,8 +45,10 @@ impl Sm2PrivateKey {
     }
 
     pub fn from_hex(hex_str: &str) -> Result<Self> {
-        let bytes = codec::hex_decode(hex_str)?;
-        Self::from_bytes(&bytes)
+        let mut bytes = codec::hex_decode(hex_str)?;
+        let out = Self::from_bytes(&bytes);
+        bytes.zeroize();
+        out
     }
 
     pub fn as_bytes(&self) -> &[u8; 32] {
@@ -106,8 +108,10 @@ impl Sm2PublicKey {
                 "compressed SM2 public keys are not supported",
             ));
         }
-        let bytes = codec::hex_decode(&lower)?;
-        Self::from_uncompressed(&bytes)
+        let mut bytes = codec::hex_decode(&lower)?;
+        let out = Self::from_uncompressed(&bytes);
+        bytes.zeroize();
+        out
     }
 
     /// 65-byte `04||X||Y`.
@@ -159,8 +163,10 @@ impl Sm4Key {
     }
 
     pub fn from_hex(hex_str: &str) -> Result<Self> {
-        let bytes = codec::hex_decode(hex_str)?;
-        Self::from_bytes(&bytes)
+        let mut bytes = codec::hex_decode(hex_str)?;
+        let out = Self::from_bytes(&bytes);
+        bytes.zeroize();
+        out
     }
 
     pub fn as_bytes(&self) -> &[u8; 16] {

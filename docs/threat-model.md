@@ -8,6 +8,7 @@
 - SM9 disabled by default (no tempfile private keys)
 - Keys zeroized in Rust newtypes; HMAC key working copies wiped; never echo keys in tests/logs
 - PHP FFI panic boundary: Rust panics map to `ERR_INTERNAL` (do not abort the worker)
+- Prefer `Sm2PrivateKey` / `Sm4Key` handles over long-lived hex strings; `toHex()` exports are explicit and still land in PHP heap until GC
 - SM2 verify: invalid signature → `false`; unparseable wire → `ERR_DECODE`
 - SM2 sign (default): low-s re-roll; verify default permissive, `SIG_POLICY_LOW_S` rejects `s > n/2`
 
