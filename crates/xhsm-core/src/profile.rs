@@ -454,7 +454,7 @@ mod tests {
         assert_eq!(p.alg, "sm4");
         assert_eq!(p.get_str("mode"), Some("GCM"));
         assert_eq!(p.get_str("key_encoding"), Some("BASE64"));
-        assert!(p.fields.get("kind").is_none());
+        assert!(!p.fields.contains_key("kind"));
     }
 
     #[test]
