@@ -40,6 +40,20 @@ jobs:
       - name: test (core)
         run: cargo test -p xhsm-core
 
+  js-verify:
+    name: xhsm-verify node tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: install + test
+        working-directory: js/xhsm-verify
+        run: |
+          npm ci
+          npm test
+
   php-linux:
     name: "Linux PHP ${{ matrix.php-version }}"
     runs-on: ubuntu-24.04

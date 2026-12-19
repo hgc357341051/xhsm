@@ -1,12 +1,14 @@
-# Migrating 1.0.0 → 1.1.0
+# Migrating 1.0 / 1.1 → 1.2.0
 
-Additive for default call sites. Defaults stay Hex / GCM / LowS.
+Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject.
 
 | Topic | Change |
 |-------|--------|
-| Signatures | Optional `wire => Wire::BINARY` or `Wire::BASE64_URL` |
-| SM2-PKE / SM4 ciphertext | Optional `'wire' => …` in encrypt/decrypt options (default Hex). IV from `nonce`/`generateIv` remains **hex**. |
-| Streaming | `Xhsm\Sm4::ctrStream($keyHex, $ivHex)` or `Sm4Ctr::fromHex` → `update($chunk)` |
-| Version | `xhsm_version()` → `1.1.0` |
+| 1.1 Wire | Optional `wire => BINARY` / `BASE64_URL`; SM4/SM2-PKE ciphertext `wire` (IV hex) |
+| Export | Prefer `$key->export(Encoding::HEX)`; `toHex()` deprecated alias |
+| Profile | Unknown keys throw; `kind` accepted as alias of `alg` |
+| JS | Prefer `{ sig, wire }`; legacy `format: 'der-hex'|…` still works |
+| Examples | Use `examples/_shared/XhsmCrypto.php` |
+| Version | `xhsm_version()` → `1.2.0` |
 
-No Scenario. Opaque keys unchanged. Full backlog: [`design-v1.1.md`](./design-v1.1.md).
+Full backlog: [`design-v1.1.md`](./design-v1.1.md).

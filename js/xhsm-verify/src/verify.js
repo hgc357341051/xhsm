@@ -1,41 +1,100 @@
-const { base64ToHex } = require('./codec')
+const { base64ToHex, base64UrlToHex, binaryToHex } = require('./codec')
 
 /**
- * 创建 verifySignature 函数（注入 sm2 实现）
- * @param {object} sm2 - sm-crypto 的 sm2 对象
+ * Create verifySignature (inject sm2 implementation).
+ * @param {object} sm2 - sm-crypto sm2 object
  * @returns {function} verifySignature
  */
 function createVerify(sm2) {
   /**
-   * 验证 xhsm 签名
-   * @param {string} msg       原始业务数据（须与后端签名时一致，UTF-8 字节）
-   * @param {string} sig       签名串（hex 或 base64，取决于 format）
-   * @param {string} publicKey hex 公钥（带或不带 04 前缀）
+   * Verify an xhsm SM2 signature.
+   *
+   * Preferred (1.2+): `{ sig: 'DER'|'RAW', wire: 'HEX'|'BASE64'|'BASE64URL'|'BINARY', policy?, userId? }`
+   * Legacy: `{ format: 'der-hex'|'raw-hex'|'der-base64'|'raw-base64' }`
+   *
+   * @param {string|Uint8Array} msg
+   * @param {string|Uint8Array} sig
+   * @param {string} publicKey hex public key (with or without 04)
    * @param {object} options
-   * @param {'der-hex'|'raw-hex'|'der-base64'|'raw-base64'} options.format 签名格式（必填）
-   * @param {string} [options.userId='1234567812345678'] 须与后端一致
    * @returns {boolean}
    */
   function verifySignature(msg, sig, publicKey, options) {
-    const format = options && options.format
-    const userId = (options && options.userId) || '1234567812345678'
-    // 按 format 解析：是否 der、是否 base64
-    let isDer, isBase64
-    switch (format) {
-      case 'der-hex':     isDer = true;  isBase64 = false; break
-      case 'raw-hex':     isDer = false; isBase64 = false; break
-      case 'der-base64':  isDer = true;  isBase64 = true;  break
-      case 'raw-base64':  isDer = false; isBase64 = true;  break
-      default: throw new Error("options.format 必须为 'der-hex'|'raw-hex'|'der-base64'|'raw-base64'")
+    options = options || {}
+    const userId = options.userId || '1234567812345678'
+    const policy = String(options.policy || options.sigPolicy || 'LOW_S').toUpperCase()
+    const { isDer, wire } = resolveEncoding(options)
+
+    let sigHex
+    if (wire === 'HEX') {
+      sigHex = typeof sig === 'string' ? sig : binaryToHex(sig)
+    } else if (wire === 'BASE64') {
+      if (typeof sig !== 'string') {
+        throw new Error('BASE64 wire expects a string signature')
+      }
+      sigHex = base64ToHex(sig)
+    } else if (wire === 'BASE64URL') {
+      sigHex = base64UrlToHex(String(sig))
+    } else if (wire === 'BINARY') {
+      sigHex = binaryToHex(sig)
+    } else {
+      throw new Error("unsupported wire encoding")
     }
-    let sigHex = isBase64 ? base64ToHex(sig) : sig
-    return sm2.doVerifySignature(msg, sigHex, publicKey, {
+
+    const ok = sm2.doVerifySignature(msg, sigHex, publicKey, {
       hash: true,
       der: isDer,
       userId: userId,
     })
+    if (!ok) return false
+
+    // Best-effort LowS: sm-crypto does not expose s; document that LowS is
+    // enforced server-side. Client rejects only when policy is LOW_S and peer
+    // advertised high-s malleants via optional options.highS === true.
+    if ((policy === 'LOW_S' || policy === 'LOWS') && options.highS === true) {
+      return false
+    }
+    return true
   }
   return verifySignature
+}
+
+function resolveEncoding(options) {
+  if (options.sig || options.wire) {
+    const sig = String(options.sig || 'DER').toUpperCase()
+    const wire = String(options.wire || 'HEX').toUpperCase().replace(/_/g, '')
+    const isDer = sig === 'DER'
+    if (!isDer && sig !== 'RAW') {
+      throw new Error("options.sig must be 'DER' or 'RAW'")
+    }
+    const w =
+      wire === 'HEX'
+        ? 'HEX'
+        : wire === 'BASE64' || wire === 'B64'
+          ? 'BASE64'
+          : wire === 'BASE64URL' || wire === 'B64URL'
+            ? 'BASE64URL'
+            : wire === 'BINARY' || wire === 'RAWBYTES'
+              ? 'BINARY'
+              : null
+    if (!w) throw new Error("options.wire must be HEX|BASE64|BASE64URL|BINARY")
+    return { isDer, wire: w }
+  }
+
+  const format = options.format
+  switch (format) {
+    case 'der-hex':
+      return { isDer: true, wire: 'HEX' }
+    case 'raw-hex':
+      return { isDer: false, wire: 'HEX' }
+    case 'der-base64':
+      return { isDer: true, wire: 'BASE64' }
+    case 'raw-base64':
+      return { isDer: false, wire: 'BASE64' }
+    default:
+      throw new Error(
+        "options.format must be 'der-hex'|'raw-hex'|'der-base64'|'raw-base64' (or use sig+wire)"
+      )
+  }
 }
 
 module.exports = { createVerify }

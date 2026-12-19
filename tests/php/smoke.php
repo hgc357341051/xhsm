@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.1.0') {
+if (xhsm_version() !== '1.2.0') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -172,6 +172,32 @@ try {
     fail('ECB profile should require allowInsecureEcb');
 } catch (Xhsm\Exception $e) {
     ok('Profile rejects insecure ECB');
+}
+
+try {
+    Xhsm\Profile::fromArray(['alg' => 'sm4', 'mode' => 'GCM', 'unknown_field' => 'x']);
+    fail('unknown profile key should fail');
+} catch (Xhsm\Exception $e) {
+    ok('Profile rejects unknown keys');
+}
+
+$kindProf = Xhsm\Profile::fromArray(['kind' => 'sm4', 'mode' => 'GCM']);
+if (strpos((string) $kindProf, 'sm4') === false) {
+    fail('kind alias for alg');
+}
+ok('Profile kind→alg alias');
+
+$exp = $sk->export(Xhsm\Encoding::HEX);
+if (!is_string($exp) || strlen($exp) !== 64) {
+    fail('Sm2PrivateKey::export HEX');
+}
+ok('Key::export');
+
+try {
+    serialize($sk);
+    fail('serialize should be denied');
+} catch (Throwable $e) {
+    ok('serialize denied on private key');
 }
 
 echo "ALL PASSED\n";

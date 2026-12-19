@@ -26,3 +26,14 @@ impl Wire {
     pub const BASE64_URL: &str = "BASE64URL";
     pub const BINARY: &str = "BINARY";
 }
+
+/// Key material encoding at import/export boundary.
+#[php_class]
+#[php(name = "Xhsm\\Encoding")]
+#[derive(Default)]
+pub struct Encoding;
+
+#[php_impl]
+impl Encoding {
+    pub const HEX: &str = "HEX";
+}

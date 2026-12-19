@@ -1,7 +1,6 @@
 //! SM2 public-key encryption (PKE).
 
 use libsm::sm2::ecc::EccCtx;
-use libsm::sm3::hash::Sm3Hash;
 use num_bigint::BigUint;
 use num_traits::One;
 use subtle::ConstantTimeEq;
@@ -10,6 +9,7 @@ use super::keygen::{load_pk, load_sk};
 use crate::error::{Error, Result};
 use crate::format::Sm2CipherMode;
 use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
+use crate::sm3;
 
 pub(crate) const C1_LEN: usize = 64;
 pub(crate) const C3_LEN: usize = 32;
@@ -63,7 +63,7 @@ pub fn encrypt(pk: &Sm2PublicKey, plaintext: &[u8], mode: Sm2CipherMode) -> Resu
         c3_input.extend_from_slice(&x2_bytes);
         c3_input.extend_from_slice(plaintext);
         c3_input.extend_from_slice(&y2_bytes);
-        let c3 = Sm3Hash::new(&c3_input).get_hash();
+        let c3 = sm3::hash(&c3_input);
 
         let c1_full = curve
             .point_to_bytes(&c1_point, false)
@@ -124,7 +124,7 @@ pub fn decrypt(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Re
     c3_input.extend_from_slice(&x2_bytes);
     c3_input.extend_from_slice(&plain);
     c3_input.extend_from_slice(&y2_bytes);
-    let expected = Sm3Hash::new(&c3_input).get_hash();
+    let expected = sm3::hash(&c3_input);
     if !bool::from(expected.as_slice().ct_eq(c3)) {
         return Err(Error::auth("SM2 decrypt failed"));
     }
@@ -236,7 +236,7 @@ fn kdf(z: &[u8], klen: usize) -> Vec<u8> {
         let mut buf = Vec::with_capacity(z.len() + 4);
         buf.extend_from_slice(z);
         buf.extend_from_slice(&ct.to_be_bytes());
-        let hash = Sm3Hash::new(&buf).get_hash();
+        let hash = sm3::hash(&buf);
         let need = klen - out.len();
         if need >= 32 {
             out.extend_from_slice(&hash);

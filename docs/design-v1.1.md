@@ -1,6 +1,6 @@
 # xhsm design v1.1 — deeper redesign after 1.0.0
 
-> **Status:** Plan + **1.1.0 tranche (R1–R5) implemented** in follow-up PR; R6–R16 remain queued.  
+> **Status:** **1.1.0** (R1–R6) + **1.2.0** (R7–R13, R15) on main path; R14/R16 deferred.  
 > **Baseline:** PHP **1.0.0** on `main` (PR #12) implements design-v1 D1–D5 / Phase C.  
 > **Constraints:** Binary-first; no Scenario revival; no fake anti-RE; opaque keys; KATs stay green.
 
@@ -50,16 +50,16 @@ Still refuse: Scenario, Packagist framework SDKs, string obfuscation “anti-RE�
 | **R4** | Thin `engine::{Sm2,Sm3,Sm4}` traits + Default backends | Additive | **Done in 1.1.0** |
 | **R5** | SM4-CTR streaming (core + PHP); GCM stream later | Additive | **Done in 1.1.0** (CTR) |
 | R6 | Align `Sm2SigPolicy` / `Sm4Options` `Default` | Soft | **Done in 1.1.0** |
-| R7 | Split `sm2.rs` → sign / pke / keygen | None | Readability |
-| R8 | Gated `export(Encoding)`; deprecate bare `toHex` | **Hard** | P3 — target 1.2 |
-| R9 | Profile reject unknown keys; core `profile.rs`; align FastAdmin `alg` | Soft | Schema honesty |
-| R10 | `__debugInfo` redact; deny serialization | Soft | **Partial in 1.1.0** (`__debugInfo`); serialize deny queued |
-| R11 | JS: Sig×Wire + Base64Url/Binary + LowS; CI runs tests | JS break | Interop |
-| R12 | `examples/_shared`; stop per-call hex import in helpers | Docs | DX |
-| R13 | Extract `kat/`; unify dual SM3 digesters | None | Auditability |
-| R14 | Real backend features (`engine-libsm` / rustcrypto) | Feature | 1.2+ |
-| R15 | Remove or quarantine `docs/archive/trae` | Docs | Noise |
-| R16 | SM9 in-memory only, default off | Feature | Not in 1.1 |
+| R7 | Split `sm2.rs` → sign / pke / keygen | None | **Done in 1.2.0** |
+| R8 | Gated `export(Encoding)`; deprecate bare `toHex` | Soft | **Done in 1.2.0** |
+| R9 | Profile reject unknown keys; core `profile.rs`; align FastAdmin `alg` | Soft | **Done in 1.2.0** |
+| R10 | `__debugInfo` redact; deny serialization | Soft | **Done in 1.2.0** |
+| R11 | JS: Sig×Wire + Base64Url/Binary + LowS; CI runs tests | Soft | **Done in 1.2.0** (legacy format kept) |
+| R12 | `examples/_shared`; stop per-call hex import in helpers | Docs | **Done in 1.2.0** |
+| R13 | Extract `kat/`; unify dual SM3 digesters | None | **Done in 1.2.0** |
+| R14 | Real backend features (`engine-libsm` / rustcrypto) | Feature | Deferred (toolchain) |
+| R15 | Remove or quarantine `docs/archive/trae` | Docs | **Done in 1.2.0** (quarantine) |
+| R16 | SM9 in-memory only, default off | Feature | Skipped |
 | — | Scenario / fake anti-RE / official Packagist SDKs | — | **Permanent no** |
 
 ---
