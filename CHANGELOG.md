@@ -19,6 +19,7 @@
 ### 文档 / 测试
 
 - threat-model / interop / migration / stubs / JS **1.9.1**；core 单测覆盖 verifyMany 超条数与超字节；PHP smoke：batch 超限 + wipe
+- 根目录 `README.md` 扩写为完整中文**使用说明书**（简介、安装、php.ini/FPM、快速上手、密钥生命周期、Encoding/Wire/Sig、批量与流式、SM9、错误与安全、GmSSL、FAQ）；`examples/README.md` 链回根手册
 
 ## 1.9.0 — 生产使用（密钥 BASE64、密文 BINARY 默认、seal、硬删 HEX 壳）
 
