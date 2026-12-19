@@ -15,10 +15,13 @@ use crate::options::{
 };
 use crate::util::{decode_wire, encode_wire};
 
-/// Blur Decode vs Auth on decrypt so callers cannot oracle malformed vs integrity fail.
+/// Blur wire + crypto decrypt failures so callers cannot oracle format vs integrity.
+/// Includes InvalidFormat (default Hex wire decode) and Decode — not only Auth.
 fn map_decrypt_err(err: Error) -> PhpException {
     match err.kind() {
-        ErrorKind::Decode | ErrorKind::Auth => map_err(Error::auth("decrypt failed")),
+        ErrorKind::InvalidFormat | ErrorKind::Decode | ErrorKind::Auth => {
+            map_err(Error::auth("decrypt failed"))
+        }
         _ => map_err(err),
     }
 }
@@ -42,7 +45,7 @@ pub fn decrypt_with_sk(
 ) -> Result<PhpBytes, PhpException> {
     guard(|| {
         let parsed = parse_cipher_opts(options)?;
-        let ct = decode_wire(data.as_slice(), parsed.wire).map_err(map_err)?;
+        let ct = decode_wire(data.as_slice(), parsed.wire).map_err(map_decrypt_err)?;
         let pt = sm2::decrypt_auto(sk, &ct, parsed.mode).map_err(map_decrypt_err)?;
         Ok(PhpBytes(pt))
     })

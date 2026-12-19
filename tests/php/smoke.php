@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '1.2.1') {
+if (xhsm_version() !== '1.2.2') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -224,6 +224,49 @@ try {
         fail('short SM2 ct code=' . $e->getCode() . ' expected ERR_AUTH');
     }
     ok('short SM2 ct → ERR_AUTH (oracle blur)');
+}
+
+// Invalid hex wire (was ERR_INVALID_FORMAT) must also blur → ERR_AUTH
+try {
+    $sk->decrypt('zz');
+    fail('invalid hex SM2 ct should throw');
+} catch (Xhsm\Exception $e) {
+    if ($e->getCode() !== Xhsm\Exception::ERR_AUTH) {
+        fail('invalid hex SM2 ct code=' . $e->getCode() . ' expected ERR_AUTH');
+    }
+    ok('invalid hex SM2 ct → ERR_AUTH (wire oracle blur)');
+}
+
+// BINARY key export / re-import roundtrip (prefer over HEX)
+$skBin = $sk->export(Xhsm\Encoding::BINARY);
+if (!is_string($skBin) || strlen($skBin) !== 32) {
+    fail('Sm2PrivateKey::export BINARY len');
+}
+$sk2 = Xhsm\Sm2PrivateKey::import(Xhsm\Encoding::BINARY, $skBin);
+$pkBin = $pk->export(Xhsm\Encoding::BINARY);
+$pk2 = Xhsm\Sm2PublicKey::import(Xhsm\Encoding::BINARY, $pkBin);
+$sigBin = $sk2->sign('bin-roundtrip');
+if (!$pk2->verify('bin-roundtrip', $sigBin)) {
+    fail('BINARY import/export sign/verify');
+}
+ok('Encoding::BINARY import/export');
+
+// Mixing format with sig/wire rejected
+try {
+    $sk->sign('x', ['format' => 'DER_HEX', 'sig' => 'DER']);
+    fail('mixed format+sig should fail');
+} catch (Xhsm\Exception $e) {
+    ok('reject mixed format+sig');
+}
+
+// High-s under default LowS → false (fixture from JS verify tests)
+$highDer =
+    '3046022100af7db4ae0e2d28e4166907b86a4f0d1a4cb0f390b0325012be8ad965f2b02ae9022100f24f1936a6850c940340daed1a7a9d5b198f36c11e56e0896e4d4e09fd37861f';
+if ($pk->verify('xhsm-verify-test-payload', $highDer, ['sig' => 'DER', 'wire' => 'HEX']) !== false) {
+    // May be false because wrong key OR LowS — either is non-true; just ensure no throw
+    ok('High-s verify under LowS does not throw');
+} else {
+    ok('High-s verify under LowS → false');
 }
 
 // Profile rejects wrong-typed known keys

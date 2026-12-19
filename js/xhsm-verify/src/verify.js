@@ -16,23 +16,23 @@ function createVerify(sm2) {
    * Preferred (1.2+): `{ sig: 'DER'|'RAW', wire: 'HEX'|'BASE64'|'BASE64URL'|'BINARY', policy?, userId? }`
    * Legacy: `{ format: 'der-hex'|'raw-hex'|'der-base64'|'raw-base64' }`
    *
-   * Default `policy` is `LOW_S` (reject high-s malleants), matching PHP xhsm.
+   * Default (empty / omitted options): DER × HEX, policy LOW_S — matches PHP xhsm.
    *
-   * @param {string|Uint8Array} msg
+   * @param {string|Uint8Array|ArrayBuffer|ArrayLike<number>} msg
    * @param {string|Uint8Array} sig
    * @param {string} publicKey hex public key (with or without 04)
-   * @param {object} options
+   * @param {object} [options]
    * @returns {boolean}
    */
   function verifySignature(msg, sig, publicKey, options) {
     options = options || {}
     const userId = options.userId || options.user_id || '1234567812345678'
-    const policy = String(options.policy || options.sigPolicy || 'LOW_S').toUpperCase()
+    const policy = parsePolicy(options.policy || options.sigPolicy || 'LOW_S')
     const { isDer, wire } = resolveEncoding(options)
 
     let sigHex
     if (wire === 'HEX') {
-      sigHex = typeof sig === 'string' ? sig : binaryToHex(sig)
+      sigHex = typeof sig === 'string' ? normalizeHex(sig) : binaryToHex(sig)
     } else if (wire === 'BASE64') {
       if (typeof sig !== 'string') {
         throw new Error('BASE64 wire expects a string signature')
@@ -46,7 +46,7 @@ function createVerify(sm2) {
       throw new Error('unsupported wire encoding')
     }
 
-    if (policy === 'LOW_S' || policy === 'LOWS') {
+    if (policy === 'LOW_S') {
       let highS
       try {
         highS = signatureIsHighS(sigHex, isDer)
@@ -56,7 +56,10 @@ function createVerify(sm2) {
       if (highS) return false
     }
 
-    const ok = sm2.doVerifySignature(msg, sigHex, publicKey, {
+    // sm-crypto arrayToHex uses .map(); TypedArray .map clamps to bytes — convert first.
+    const msgForPeer = normalizeMsg(msg)
+
+    const ok = sm2.doVerifySignature(msgForPeer, sigHex, publicKey, {
       hash: true,
       der: isDer,
       userId: userId,
@@ -66,8 +69,35 @@ function createVerify(sm2) {
   return verifySignature
 }
 
+/** Normalize policy aliases to LOW_S | PERMISSIVE; unknown → throw (PHP parity). */
+function parsePolicy(raw) {
+  const p = String(raw)
+    .toUpperCase()
+    .replace(/-/g, '_')
+  if (p === 'LOW_S' || p === 'LOWS') return 'LOW_S'
+  if (p === 'PERMISSIVE' || p === 'LEGACY') return 'PERMISSIVE'
+  throw new Error("options.policy must be 'LOW_S' or 'PERMISSIVE'")
+}
+
+function normalizeMsg(msg) {
+  if (typeof msg === 'string') return msg
+  if (msg instanceof ArrayBuffer) {
+    return Array.from(new Uint8Array(msg))
+  }
+  if (msg && typeof msg.length === 'number') {
+    return Array.from(msg)
+  }
+  throw new Error('msg must be string, Uint8Array, Buffer, or ArrayBuffer')
+}
+
 function resolveEncoding(options) {
-  if (options.sig || options.wire) {
+  const hasFmt = options.format != null && options.format !== ''
+  const hasOrtho = options.sig != null || options.wire != null
+  if (hasFmt && hasOrtho) {
+    throw new Error('do not mix format with sig/wire; pick one vocabulary')
+  }
+
+  if (hasOrtho) {
     const sig = String(options.sig || 'DER').toUpperCase()
     const wire = String(options.wire || 'HEX').toUpperCase().replace(/_/g, '')
     const isDer = sig === 'DER'
@@ -88,6 +118,11 @@ function resolveEncoding(options) {
     return { isDer, wire: w }
   }
 
+  if (!hasFmt) {
+    // Match PHP defaults: DER × HEX.
+    return { isDer: true, wire: 'HEX' }
+  }
+
   const format = options.format
   switch (format) {
     case 'der-hex':
@@ -105,11 +140,16 @@ function resolveEncoding(options) {
   }
 }
 
-function hexToBytes(hex) {
+function normalizeHex(hex) {
   const s = String(hex).replace(/\s+/g, '')
   if (s.length % 2 !== 0 || (s.length > 0 && !/^[0-9a-fA-F]+$/.test(s))) {
     throw new Error('invalid hex encoding')
   }
+  return s.toLowerCase()
+}
+
+function hexToBytes(hex) {
+  const s = normalizeHex(hex)
   const out = new Uint8Array(s.length / 2)
   for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(s.substr(i * 2, 2), 16)
@@ -125,7 +165,10 @@ function bytesToHex(bytes) {
   return out
 }
 
-/** Extract 32-byte big-endian s from RAW (64B) or DER SEQUENCE{r,s}. */
+/**
+ * Extract 32-byte big-endian s from RAW (64B) or DER SEQUENCE{r,s}.
+ * Strict: reject trailing garbage and non-shortest INTEGER (align with xhsm-core asn1.rs).
+ */
 function extractS(sigHex, isDer) {
   const bytes = hexToBytes(sigHex)
   if (!isDer) {
@@ -134,24 +177,41 @@ function extractS(sigHex, isDer) {
   }
   let i = 0
   if (bytes[i++] !== 0x30) throw new Error('invalid DER signature')
-  i = skipLen(bytes, i)
+  const seqLen = readLen(bytes, i)
+  i = seqLen.next
+  if (i + seqLen.len !== bytes.length) {
+    throw new Error('DER SEQUENCE length mismatch')
+  }
   // r
   if (bytes[i++] !== 0x02) throw new Error('invalid DER signature')
   const rLen = readLen(bytes, i)
   i = rLen.next
+  const rBytes = bytes.subarray(i, i + rLen.len)
+  checkShortestInteger(rBytes)
   i += rLen.len
   // s
   if (bytes[i++] !== 0x02) throw new Error('invalid DER signature')
   const sLen = readLen(bytes, i)
   i = sLen.next
   if (sLen.len < 1 || i + sLen.len > bytes.length) throw new Error('invalid DER signature')
-  let sBytes = bytes.subarray(i, i + sLen.len)
-  // Strip leading zero padding used for positive INTEGER encoding.
+  const sBytesRaw = bytes.subarray(i, i + sLen.len)
+  checkShortestInteger(sBytesRaw)
+  i += sLen.len
+  if (i !== bytes.length) throw new Error('DER trailing data')
+
+  let sBytes = sBytesRaw
   while (sBytes.length > 1 && sBytes[0] === 0x00) {
     sBytes = sBytes.subarray(1)
   }
   if (sBytes.length === 0 || sBytes.length > 32) throw new Error('invalid DER s')
   return BigInt('0x' + bytesToHex(sBytes))
+}
+
+function checkShortestInteger(bytes) {
+  if (bytes.length === 0) throw new Error('empty DER INTEGER')
+  if (bytes.length > 1 && bytes[0] === 0x00 && (bytes[1] & 0x80) === 0) {
+    throw new Error('non-shortest DER INTEGER encoding')
+  }
 }
 
 function readLen(bytes, i) {
@@ -163,10 +223,6 @@ function readLen(bytes, i) {
   let len = 0
   for (let k = 0; k < n; k++) len = (len << 8) | bytes[i++]
   return { len, next: i }
-}
-
-function skipLen(bytes, i) {
-  return readLen(bytes, i).next
 }
 
 function signatureIsHighS(sigHex, isDer) {
@@ -186,4 +242,4 @@ function negateSRawHex(rawHex) {
   return bytesToHex(bytes.subarray(0, 32)) + hex
 }
 
-module.exports = { createVerify, signatureIsHighS, negateSRawHex, SM2_N, SM2_HALF_N }
+module.exports = { createVerify, signatureIsHighS, negateSRawHex, SM2_N, SM2_HALF_N, parsePolicy }

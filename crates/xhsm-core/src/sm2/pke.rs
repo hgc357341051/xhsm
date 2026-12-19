@@ -44,8 +44,8 @@ pub fn encrypt(pk: &Sm2PublicKey, plaintext: &[u8], mode: Sm2CipherMode) -> Resu
         let (x2, y2) = curve
             .to_affine(&shared)
             .map_err(|_| Error::internal("SM2 encrypt affine failed"))?;
-        let x2_bytes = x2.to_bytes();
-        let y2_bytes = y2.to_bytes();
+        let mut x2_bytes = x2.to_bytes();
+        let mut y2_bytes = y2.to_bytes();
 
         let mut z = Vec::with_capacity(64);
         z.extend_from_slice(&x2_bytes);
@@ -54,6 +54,8 @@ pub fn encrypt(pk: &Sm2PublicKey, plaintext: &[u8], mode: Sm2CipherMode) -> Resu
         if !t.is_empty() && t.iter().all(|&b| b == 0) {
             z.zeroize();
             t.zeroize();
+            x2_bytes.zeroize();
+            y2_bytes.zeroize();
             continue;
         }
 
@@ -70,6 +72,8 @@ pub fn encrypt(pk: &Sm2PublicKey, plaintext: &[u8], mode: Sm2CipherMode) -> Resu
         c3_input.extend_from_slice(&y2_bytes);
         let c3 = sm3::hash(&c3_input);
         c3_input.zeroize();
+        x2_bytes.zeroize();
+        y2_bytes.zeroize();
 
         let c1_full = curve
             .point_to_bytes(&c1_point, false)
@@ -109,8 +113,8 @@ pub fn decrypt(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Re
     let (x2, y2) = curve
         .to_affine(&shared)
         .map_err(|_| Error::auth("SM2 decrypt failed"))?;
-    let x2_bytes = x2.to_bytes();
-    let y2_bytes = y2.to_bytes();
+    let mut x2_bytes = x2.to_bytes();
+    let mut y2_bytes = y2.to_bytes();
 
     let mut z = Vec::with_capacity(64);
     z.extend_from_slice(&x2_bytes);
@@ -119,6 +123,8 @@ pub fn decrypt(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Re
     if !t.is_empty() && t.iter().all(|&b| b == 0) {
         z.zeroize();
         t.zeroize();
+        x2_bytes.zeroize();
+        y2_bytes.zeroize();
         return Err(Error::auth("SM2 decrypt failed"));
     }
 
@@ -136,6 +142,8 @@ pub fn decrypt(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Re
     c3_input.extend_from_slice(&y2_bytes);
     let expected = sm3::hash(&c3_input);
     c3_input.zeroize();
+    x2_bytes.zeroize();
+    y2_bytes.zeroize();
     if !bool::from(expected.as_slice().ct_eq(c3)) {
         plain.zeroize();
         return Err(Error::auth("SM2 decrypt failed"));
@@ -249,6 +257,7 @@ fn kdf(z: &[u8], klen: usize) -> Vec<u8> {
         buf.extend_from_slice(z);
         buf.extend_from_slice(&ct.to_be_bytes());
         let hash = sm3::hash(&buf);
+        buf.zeroize();
         let need = klen - out.len();
         if need >= 32 {
             out.extend_from_slice(&hash);

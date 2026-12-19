@@ -29,6 +29,10 @@ function base64ToHex(base64) {
       buffer &= (1 << bits) - 1
     }
   }
+  // Reject leftover non-zero bits (strict; aligns closer to Rust base64 crate).
+  if (bits !== 0 && buffer !== 0) {
+    throw new Error('invalid base64 encoding')
+  }
 
   return bytes
     .map(function (b) {

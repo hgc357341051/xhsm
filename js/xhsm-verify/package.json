@@ -1,7 +1,7 @@
 {
   "name": "xhsm-verify",
-  "version": "1.2.1",
-  "description": "xhsm \u56fd\u5bc6\u6269\u5c55\u524d\u7aef\u9a8c\u7b7e\u5de5\u5177\u5305\uff1a\u5c01\u88c5 SM2 \u7b7e\u540d\u683c\u5f0f\u8f6c\u6362\u4e0e\u591a\u7aef\u9a8c\u7b7e\uff0c\u914d\u5408 PHP xhsm \u6269\u5c55\u4f7f\u7528",
+  "version": "1.2.2",
+  "description": "xhsm 国密扩展前端验签工具包：封装 SM2 签名格式转换与多端验签，配合 PHP xhsm 扩展使用",
   "main": "index.js",
   "types": "index.d.ts",
   "exports": {
@@ -19,11 +19,11 @@
     }
   },
   "scripts": {
-    "test": "node test/codec.test.js && node test/verify.test.js"
+    "test": "node test/codec.test.js && node test/verify.test.js && node test/pke_format.test.js"
   },
   "peerDependencies": {
     "miniprogram-sm-crypto": "^0.4.0",
-    "sm-crypto": "^0.3.0"
+    "sm-crypto": "^0.5.0"
   },
   "peerDependenciesMeta": {
     "miniprogram-sm-crypto": {
@@ -34,14 +34,14 @@
     }
   },
   "devDependencies": {
-    "sm-crypto": "^0.3.0"
+    "sm-crypto": "^0.5.9"
   },
   "keywords": [
     "sm2",
     "sm3",
     "sm4",
     "sm9",
-    "\u56fd\u5bc6",
+    "国密",
     "gm",
     "xhsm",
     "php",

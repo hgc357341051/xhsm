@@ -162,6 +162,13 @@ fn validate_sm2_sign(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
     {
         Sm2SigPolicy::parse(p)?;
     }
+    let has_fmt = map.contains_key("fmt") || map.contains_key("format");
+    let has_ortho = map.contains_key("sig") || map.contains_key("wire");
+    if has_fmt && has_ortho {
+        return Err(Error::invalid_param(
+            "do not mix format/fmt with sig/wire; pick one vocabulary",
+        ));
+    }
     if let Some(fmt) = map
         .get("fmt")
         .or_else(|| map.get("format"))
@@ -247,5 +254,19 @@ mod tests {
         m.insert("alg".into(), ProfileValue::Str("sm4".into()));
         m.insert("mode".into(), ProfileValue::Other);
         assert!(validate(&m).is_err());
+    }
+
+    #[test]
+    fn rejects_mixed_format_and_sig_wire() {
+        let m = str_map(&[
+            ("alg", "sm2_sign"),
+            ("format", "DER_HEX"),
+            ("sig", "DER"),
+            ("wire", "HEX"),
+        ]);
+        assert_eq!(
+            validate(&m).unwrap_err().kind(),
+            crate::error::ErrorKind::InvalidParam
+        );
     }
 }

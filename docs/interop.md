@@ -1,4 +1,4 @@
-# Interop notes (xhsm 1.2)
+# Interop notes (xhsm 1.2.2)
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
@@ -23,10 +23,12 @@ Threat model: [`threat-model.md`](./threat-model.md).
 | Kind | Rule |
 | --- | --- |
 | Business data (plaintext, sign input, AAD) | PHP **binary** string |
-| Keys / IV / nonce | **hex** (from `import` / `nonce` / `generateIv`) |
+| Keys | Prefer `Encoding::BINARY` import/export; HEX still OK for env bootstrap |
+| IV / nonce | **hex** (from `nonce` / `generateIv`) |
 | Signature / ciphertext return | per options `wire` (default **HEX**; also BASE64, BASE64URL, BINARY) |
 | SM3 digest return | **lowercase hex only** (no Wire option) |
 | Decrypt return | **always binary** |
+| Decrypt errors | Wire + crypto failures → `ERR_AUTH` (no format oracle) |
 
 Do **not** `bin2hex` business data before encrypt / hash / sign.
 
@@ -40,8 +42,10 @@ Do **not** `bin2hex` business data before encrypt / hash / sign.
 | **RAW** | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ | PHP ✓ · JS ✓ |
 
 PHP options: `sig` + `wire`, or legacy combined `fmt` / `format` (`DER_HEX`, …).  
-JS (`xhsm-verify`): prefer `{ sig, wire }`; legacy `format: 'der-hex'|…` still OK.  
-Default **LowS** on sign **and** verify (PHP + JS); use `policy => PERMISSIVE` for legacy high-s peers.
+**Do not mix** welded `format`/`fmt` with orthogonal `sig`/`wire` (rejected).  
+JS (`xhsm-verify`): prefer `{ sig, wire }` (default DER×HEX when omitted); legacy `format` still OK alone.  
+Default **LowS** on sign **and** verify (PHP + JS); aliases `LOW-S` / `LEGACY`; unknown policy throws in JS; use `policy => PERMISSIVE` for legacy high-s peers.  
+Peer: `sm-crypto` **^0.5.0** (0.3.x has DSA forgery + weak-RNG advisories).
 
 ### Format map (old Scenario / Signature)
 
@@ -64,11 +68,12 @@ Default **LowS** on sign **and** verify (PHP + JS); use `policy => PERMISSIVE` f
 | Public key | Uncompressed `04\|\|X\|\|Y` hex; **compressed rejected** |
 | Empty plaintext | Allowed |
 | Integrity | C3 checked → `Exception::ERR_AUTH` on tamper |
-| Decrypt errors | PHP binding blurs malformed vs auth → `ERR_AUTH` |
+| Decrypt errors | PHP binding blurs wire+malformed+auth → `ERR_AUTH` |
 
-**Peer pitfall:** GmSSL / Tongsuo / many JS stacks use **65-byte** C1 (`04\|\|X\|\|Y`).  
+**Peer pitfall:** GmSSL / Tongsuo often use **65-byte** C1 (`04\|\|X\|\|Y`).  
 Conversion: strip leading `04` before xhsm decrypt; prepend `04` when encrypting *to* those peers.  
-**Do not claim** sm-crypto / GmSSL PKE interop until a checked-in cross-impl vector exists.
+**sm-crypto ≥ 0.5:** ciphertext C1 is **64B X‖Y without `04`** (same layout as xhsm); format locked by `tests/vectors/sm2_pke_format.json` + live Node check.  
+**GmSSL / Tongsuo PKE decrypt roundtrip** still not claimed (no committed peer CT+SK).
 
 ---
 
@@ -102,7 +107,7 @@ Conversion: strip leading `04` before xhsm decrypt; prepend `04` when encrypting
 | **GmSSL CLI / libgmssl** | Yes | Same C1 pitfall | No bridge example in-repo |
 | **PECL / ext-sm\*** | Varies | Unstandardized | Treat formats as untrusted |
 | **pure-PHP SM libs** | Slow; format drift | Often hex + C1-with-04 | Vector-lock required |
-| **`sm-crypto` / miniprogram** | Yes | RAW hex default; DER via `der:true`; PKE often `04` | Verify via `xhsm-verify`; encrypt **not** wrapped |
+| **`sm-crypto` ≥ 0.5 / miniprogram** | Yes | RAW hex default; DER via `der:true`; PKE C1 **64B** (no `04`) | Verify via `xhsm-verify`; encrypt **not** wrapped |
 | **xhsm (this repo)** | Pure Rust extension | Canonical Sig×Wire; C1 64B | Reference |
 
 xhsm does **not** link libssl for 国密.
@@ -140,4 +145,4 @@ Interop is **claimed only** with committed KAT / cross-lang vectors.
 
 | Exists today | Missing |
 | --- | --- |
-| Core SM4-GCM KATs; SM2 LowS unit tests; PHP smoke; `xhsm-verify` signature vectors | GmSSL / Tongsuo PKE; sm-crypto encrypt roundtrip; PECL peers |
+| Core SM4-GCM KATs; SM2 LowS unit tests; PHP smoke; `xhsm-verify` signature vectors; SM2-PKE **format** lock (`sm2_pke_format.json` + sm-crypto live layout) | GmSSL / Tongsuo **decrypt** KAT (65B C1); full PHP↔sm-crypto PKE roundtrip in CI; PECL peers |

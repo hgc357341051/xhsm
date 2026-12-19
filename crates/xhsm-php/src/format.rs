@@ -35,5 +35,8 @@ pub struct Encoding;
 
 #[php_impl]
 impl Encoding {
+    /// Hex text (interop / env bootstrap). Prefer BINARY when possible.
     pub const HEX: &str = "HEX";
+    /// Raw key bytes (32 SM2 sk / 65 SM2 pk / 16 SM4) — avoids hex reinjection.
+    pub const BINARY: &str = "BINARY";
 }

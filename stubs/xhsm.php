@@ -1,14 +1,14 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.2.1 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.2.2 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
  * - Business `$data` / plaintext / AAD = PHP binary strings (may contain NUL).
- * - Import keys via Sm2PrivateKey::import / Sm4Key::import (HEX); prefer opaque handles.
+ * - Import keys via Sm2PrivateKey::import / Sm4Key::import; prefer Encoding::BINARY.
  * - Ciphertext / signatures / digests use Wire encoding (default Hex).
- * - Decrypt returns binary plaintext.
+ * - Decrypt returns binary plaintext; decrypt errors blur to ERR_AUTH (incl. bad wire).
  */
 
 function xhsm_version(): string {}
@@ -44,6 +44,8 @@ namespace Xhsm {
     class Encoding
     {
         public const HEX = 'HEX';
+        /** Raw key bytes (prefer over HEX to avoid hex reinjection). */
+        public const BINARY = 'BINARY';
     }
 
     class Codec
@@ -76,9 +78,11 @@ namespace Xhsm {
     class Sm2PrivateKey
     {
         public static function fromHex(string $hex): self {}
+        /** @param string $material HEX text or BINARY raw 32 bytes */
         public static function import(string $encoding, string $material): self {}
+        /** HEX text or BINARY raw 32 bytes */
         public function export(string $encoding): string {}
-        /** @deprecated Prefer export(Encoding::HEX) */
+        /** @deprecated Prefer export(Encoding::BINARY) or export(Encoding::HEX) */
         public function toHex(): string {}
         /** @param array<string,mixed>|null $options sig, wire, policy, userId */
         public function sign(string $data, ?array $options = null): string {}
@@ -89,9 +93,10 @@ namespace Xhsm {
     class Sm2PublicKey
     {
         public static function fromHex(string $hex): self {}
+        /** @param string $material HEX text or BINARY raw 64/65 bytes */
         public static function import(string $encoding, string $material): self {}
         public function export(string $encoding): string {}
-        /** @deprecated Prefer export(Encoding::HEX) */
+        /** @deprecated Prefer export(Encoding::BINARY) or export(Encoding::HEX) */
         public function toHex(): string {}
         /** @param array<string,mixed>|null $options mode, wire (default Hex) */
         public function encrypt(string $data, ?array $options = null): string {}
@@ -102,9 +107,10 @@ namespace Xhsm {
     class Sm4Key
     {
         public static function fromHex(string $hex): self {}
+        /** @param string $material HEX text or BINARY raw 16 bytes */
         public static function import(string $encoding, string $material): self {}
         public function export(string $encoding): string {}
-        /** @deprecated Prefer export(Encoding::HEX) */
+        /** @deprecated Prefer export(Encoding::BINARY) or export(Encoding::HEX) */
         public function toHex(): string {}
         /** Incremental SM4-CTR from opaque key + hex IV. */
         public function ctrStream(string $ivHex): Sm4Ctr {}
