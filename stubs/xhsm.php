@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 0.2.3 (Binary-first).
+ * IDE stubs for xhsm 0.2.4 (Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -131,6 +131,20 @@ namespace Xhsm {
          * @throws Exception
          */
         public static function hmac(string $key, string $data): string {}
+
+        public static function hasher(): Sm3Hasher {}
+    }
+
+    /**
+     * Incremental SM3; call `digest()` once when done (hasher is then finalized).
+     */
+    class Sm3Hasher
+    {
+        /** @throws Exception */
+        public function update(string $data): void {}
+
+        /** @throws Exception */
+        public function digest(): string {}
     }
 
     class Sm4

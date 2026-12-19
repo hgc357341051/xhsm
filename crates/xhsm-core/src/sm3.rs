@@ -9,6 +9,53 @@ use crate::error::{Error, Result};
 
 type HmacSm3 = Hmac<Sm3Digest>;
 
+/// Incremental SM3 hasher (one-shot `hash` is equivalent to `update` + `finalize`).
+#[derive(Debug)]
+pub struct Hasher {
+    inner: Sm3Digest,
+    finalized: bool,
+}
+
+impl Hasher {
+    pub fn new() -> Self {
+        Self {
+            inner: Sm3Digest::new(),
+            finalized: false,
+        }
+    }
+
+    pub fn update(&mut self, data: &[u8]) -> Result<()> {
+        if self.finalized {
+            return Err(Error::invalid_param(
+                "SM3 hasher already finalized; create a new Hasher",
+            ));
+        }
+        self.inner.update(data);
+        Ok(())
+    }
+
+    pub fn finalize(mut self) -> Result<[u8; 32]> {
+        if self.finalized {
+            return Err(Error::invalid_param("SM3 hasher already finalized"));
+        }
+        self.finalized = true;
+        let result = self.inner.finalize();
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&result);
+        Ok(out)
+    }
+
+    pub fn finalize_hex(self) -> Result<String> {
+        Ok(codec::hex_encode(&self.finalize()?))
+    }
+}
+
+impl Default for Hasher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// SM3 digest → 32 raw bytes.
 pub fn hash(data: &[u8]) -> [u8; 32] {
     let mut hasher = Sm3Digest::new();
@@ -85,5 +132,22 @@ mod tests {
             hmac_hex(b"key", b"The quick brown fox").unwrap(),
             "8d54716c0553990422ad09e63a7237386696a8952f64e546a4dee3b89a931a35"
         );
+    }
+
+    #[test]
+    fn hasher_incremental_matches_one_shot() {
+        let mut h = Hasher::new();
+        h.update(b"").unwrap();
+        assert_eq!(h.finalize_hex().unwrap(), hash_hex(b""));
+
+        let mut h = Hasher::new();
+        h.update(b"ab").unwrap();
+        h.update(b"c").unwrap();
+        assert_eq!(h.finalize_hex().unwrap(), hash_hex(b"abc"));
+    }
+
+    #[test]
+    fn hasher_empty_without_update() {
+        assert_eq!(Hasher::new().finalize_hex().unwrap(), hash_hex(b""));
     }
 }
