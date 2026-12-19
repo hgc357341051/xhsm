@@ -14,7 +14,7 @@
 
 - Full side-channel resistance of SM2 verify / scalar mul (depends on libsm)
 - SM2 high-s malleability: not normalized in 0.2; document if peer requires low-s
-- Hand-rolled SM4-GCM pending broader KAT lock — treat as AEAD but prefer vectors before high-assurance use
+- Hand-rolled SM4-GCM locked to GB/T 36624-2018 §C.5 + RFC 8998 §A.1 (`xhsm-core` unit tests; `tests/vectors/sm4_gcm.json`)
 - Feature `sm4-gcm` is a no-op alias (GCM is always compiled in)
 - Windows builds may need nightly (`abi_vectorcall`); see `.cargo/config.toml`
 - Zend-string key hex may linger in the PHP allocator until overwritten — application must not log keys

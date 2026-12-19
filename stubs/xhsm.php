@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 0.2.1 (Binary-first).
+ * IDE stubs for xhsm 0.2.2 (Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:

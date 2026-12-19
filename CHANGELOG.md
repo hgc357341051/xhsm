@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.2 — SM4-GCM KAT lock
+
+### Added
+
+- SM4-GCM known-answer tests: GB/T 36624-2018 appendix C.5 (2 vectors) and RFC 8998 appendix A.1
+- Committed reference vectors in `tests/vectors/sm4_gcm.json`
+
+### Changed
+
+- Threat model: SM4-GCM marked KAT-locked (hand-rolled engine unchanged; external `sm4-gcm` crate deferred due to `zeroize`/edition toolchain pin)
+
 ## 0.2.1 — hardening
 
 ### Added

@@ -1,0 +1,33 @@
+{
+  "comment": "Public SM4-GCM known-answer vectors (no private keys). Ciphertext includes 16-byte authentication tag suffix.",
+  "sources": [
+    "GB/T 36624-2018 appendix C.5 (mechanism 5)",
+    "RFC 8998 appendix A.1"
+  ],
+  "vectors": [
+    {
+      "name": "GBT36624-C5-v1-empty",
+      "key_hex": "00000000000000000000000000000000",
+      "iv_hex": "000000000000000000000000",
+      "aad_hex": "",
+      "plaintext_hex": "",
+      "ciphertext_tag_hex": "232f0cfe308b49ea6fc88229b5dc858d"
+    },
+    {
+      "name": "GBT36624-C5-v2-zero-block",
+      "key_hex": "00000000000000000000000000000000",
+      "iv_hex": "000000000000000000000000",
+      "aad_hex": "",
+      "plaintext_hex": "00000000000000000000000000000000",
+      "ciphertext_tag_hex": "7de2aa7f1110188218063be1bfeb6d89b851b5f39493752be508f1bb4482c557"
+    },
+    {
+      "name": "RFC8998-A1",
+      "key_hex": "0123456789abcdeffedcba9876543210",
+      "iv_hex": "00001234567800000000abcd",
+      "aad_hex": "feedfacedeadbeeffeedfacedeadbeefabaddad2",
+      "plaintext_hex": "aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbccccccccccccccccddddddddddddddddeeeeeeeeeeeeeeeeffffffffffffffffeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaa",
+      "ciphertext_tag_hex": "17f399f08c67d5ee19d0dc9969c4bb7d5fd46fd3756489069157b282bb200735d82710ca5c22f0ccfa7cbf93d496ac15a56834cbcf98c397b4024a2691233b8d83de3541e4c2b58177e065a9bf7b62ec"
+    }
+  ]
+}
