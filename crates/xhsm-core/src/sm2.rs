@@ -207,7 +207,9 @@ fn sign_raw_with_policy(
             ));
         }
     }
-    Err(Error::internal("SM2 sign could not produce low-s signature"))
+    Err(Error::internal(
+        "SM2 sign could not produce low-s signature",
+    ))
 }
 
 fn encode_signature(sig: &Signature, encoding: SigEncoding) -> Result<Vec<u8>> {
@@ -615,8 +617,7 @@ mod tests {
                 break;
             }
         }
-        let high_raw =
-            high_raw.expect("expected high-s signature within 256 sign_raw attempts");
+        let high_raw = high_raw.expect("expected high-s signature within 256 sign_raw attempts");
         assert!(verify_with_policy(
             &kp.public_key,
             msg,

@@ -74,7 +74,7 @@ impl Sm2 {
 
     /// Sign binary `$data`. `$fmt` is a Format constant (default DER_HEX).
     /// Default `$sigPolicy` is low-s (normalizes **s**); use `SIG_POLICY_PERMISSIVE` for legacy wire.
-    #[php(optional = [fmt, sig_policy])]
+    #[php(optional = fmt)]
     pub fn sign(
         private_key: String,
         data: String,
@@ -85,9 +85,8 @@ impl Sm2 {
             let sk = Sm2PrivateKey::from_hex(&private_key).map_err(map_err)?;
             let format = CoreFormat::parse(fmt.as_deref().unwrap_or("DER_HEX")).map_err(map_err)?;
             let policy = parse_sign_policy(sig_policy.as_deref()).map_err(map_err)?;
-            let sig =
-                sm2::sign_with_policy(&sk, data.as_bytes(), format.sig_encoding(), policy)
-                    .map_err(map_err)?;
+            let sig = sm2::sign_with_policy(&sk, data.as_bytes(), format.sig_encoding(), policy)
+                .map_err(map_err)?;
             Ok(encode_wire(&sig, format))
         })
     }
@@ -95,7 +94,7 @@ impl Sm2 {
     /// Verify. `$data` is binary; `$signature` matches `$fmt` encoding.
     /// Returns `false` for invalid signatures; throws only on unparseable input / bad keys.
     /// Default `$sigPolicy` is permissive; pass `SIG_POLICY_LOW_S` to reject high-s malleants.
-    #[php(optional = [fmt, sig_policy])]
+    #[php(optional = fmt)]
     pub fn verify(
         public_key: String,
         data: String,
@@ -115,7 +114,7 @@ impl Sm2 {
 
     /// Sign with explicit user id (real Options — engine supports custom IDs).
     #[php(name = "signWithId")]
-    #[php(optional = [fmt, sig_policy])]
+    #[php(optional = fmt)]
     pub fn sign_with_id(
         private_key: String,
         data: String,
@@ -140,7 +139,7 @@ impl Sm2 {
     }
 
     #[php(name = "verifyWithId")]
-    #[php(optional = [fmt, sig_policy])]
+    #[php(optional = fmt)]
     pub fn verify_with_id(
         public_key: String,
         data: String,
