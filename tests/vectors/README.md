@@ -3,7 +3,7 @@
 Rules for 0.2:
 
 - **No private keys** in committed vectors.
-- Prefer public known-answer tests (SM3) and self-generated roundtrips in Rust unit tests.
+- Prefer public known-answer tests (SM3, SM4-GCM) and self-generated roundtrips in Rust unit tests.
 - Signature verify samples may include `public_key` + message + signature only.
 - Each Format sample may be independent (not necessarily four encodings of one signature).
 
