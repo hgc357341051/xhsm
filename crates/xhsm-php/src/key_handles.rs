@@ -60,7 +60,7 @@ pub struct Sm2PublicKeyHandle {
 #[php_class]
 #[php(name = "Xhsm\\Sm4Key")]
 pub struct Sm4KeyHandle {
-    inner: Sm4Key,
+    pub(crate) inner: Sm4Key,
 }
 
 #[php_impl]
