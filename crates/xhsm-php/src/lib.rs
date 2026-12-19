@@ -12,6 +12,7 @@ mod exception;
 mod format;
 mod sm2;
 mod sm3;
+mod sm3_hasher;
 mod sm4;
 
 use codec::Codec;
@@ -19,6 +20,7 @@ use exception::Exception;
 use format::Format;
 use sm2::Sm2;
 use sm3::Sm3;
+use sm3_hasher::Sm3Hasher;
 use sm4::Sm4;
 
 /// Extension version — single source: Cargo package version.
@@ -36,5 +38,6 @@ pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
         .class::<Codec>()
         .class::<Sm2>()
         .class::<Sm3>()
+        .class::<Sm3Hasher>()
         .class::<Sm4>()
 }

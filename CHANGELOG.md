@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4 — SM3 incremental hasher
+
+### Added
+
+- `xhsm_core::sm3::Hasher` incremental SM3
+- PHP `Xhsm\Sm3Hasher` (`update` / `digest`) and `Sm3::hasher()` factory
+
 ## 0.2.3 — SM2 high-s policy
 
 ### Added

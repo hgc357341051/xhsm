@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '0.2.3') {
+if (xhsm_version() !== '0.2.4') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -79,6 +79,14 @@ if (Xhsm\Sm3::hash('abc') !== '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a22
     fail('SM3 abc vector');
 }
 ok('SM3 abc');
+
+$h = Xhsm\Sm3::hasher();
+$h->update('ab');
+$h->update('c');
+if ($h->digest() !== Xhsm\Sm3::hash('abc')) {
+    fail('Sm3Hasher incremental');
+}
+ok('Sm3Hasher incremental');
 
 $key = '0123456789abcdeffedcba9876543210';
 $iv = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_CBC);

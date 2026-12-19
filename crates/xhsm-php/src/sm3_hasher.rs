@@ -1,0 +1,45 @@
+use ext_php_rs::exception::PhpException;
+use ext_php_rs::prelude::*;
+use xhsm_core::sm3::Hasher as CoreHasher;
+
+use crate::exception::{guard, map_err};
+
+#[php_class]
+#[php(name = "Xhsm\\Sm3Hasher")]
+pub struct Sm3Hasher {
+    inner: Option<CoreHasher>,
+}
+
+#[php_impl]
+impl Sm3Hasher {
+    #[php(constructor)]
+    pub fn new() -> Self {
+        Self {
+            inner: Some(CoreHasher::new()),
+        }
+    }
+
+    /// Append binary `$data` to the running SM3 digest.
+    pub fn update(&mut self, data: String) -> Result<(), PhpException> {
+        guard(|| {
+            let h = self.inner.as_mut().ok_or_else(|| {
+                map_err(xhsm_core::Error::invalid_param(
+                    "SM3 hasher already finalized",
+                ))
+            })?;
+            h.update(data.as_bytes()).map_err(map_err)
+        })
+    }
+
+    /// Finish hashing and return lowercase hex digest. The hasher cannot be updated afterward.
+    pub fn digest(&mut self) -> Result<String, PhpException> {
+        guard(|| {
+            let h = self.inner.take().ok_or_else(|| {
+                map_err(xhsm_core::Error::invalid_param(
+                    "SM3 hasher already finalized",
+                ))
+            })?;
+            h.finalize_hex().map_err(map_err)
+        })
+    }
+}
