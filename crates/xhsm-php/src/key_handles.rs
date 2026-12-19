@@ -31,13 +31,13 @@ pub struct Sm2KeyPair {
 
 #[php_impl]
 impl Sm2KeyPair {
-    #[php(getter, name = "privateKey")]
-    pub fn private_key(&self) -> Sm2PrivateKeyHandle {
+    #[php(name = "getPrivateKey")]
+    pub fn get_private_key(&self) -> Sm2PrivateKeyHandle {
         self.private_key.clone()
     }
 
-    #[php(getter, name = "publicKey")]
-    pub fn public_key(&self) -> Sm2PublicKeyHandle {
+    #[php(name = "getPublicKey")]
+    pub fn get_public_key(&self) -> Sm2PublicKeyHandle {
         self.public_key.clone()
     }
 }
