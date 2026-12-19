@@ -10,15 +10,19 @@ use ext_php_rs::prelude::*;
 mod codec;
 mod exception;
 mod format;
+mod key_handles;
 mod options;
 mod sm2;
+mod sm2_bridge;
 mod sm3;
 mod sm3_hasher;
 mod sm4;
+mod util;
 
 use codec::Codec;
 use exception::Exception;
 use format::Format;
+use key_handles::{Sm2KeyPair, Sm2PrivateKeyHandle, Sm2PublicKeyHandle, Sm4KeyHandle};
 use sm2::Sm2;
 use sm3::Sm3;
 use sm3_hasher::Sm3Hasher;
@@ -41,4 +45,8 @@ pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
         .class::<Sm3>()
         .class::<Sm3Hasher>()
         .class::<Sm4>()
+        .class::<Sm2KeyPair>()
+        .class::<Sm2PrivateKeyHandle>()
+        .class::<Sm2PublicKeyHandle>()
+        .class::<Sm4KeyHandle>()
 }

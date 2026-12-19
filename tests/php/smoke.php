@@ -20,7 +20,7 @@ if (!extension_loaded('xhsm')) {
     fail('xhsm extension not loaded');
 }
 
-if (xhsm_version() !== '0.2.6') {
+if (xhsm_version() !== '0.2.7') {
     fail('unexpected version: ' . xhsm_version());
 }
 ok('version ' . xhsm_version());
@@ -95,6 +95,24 @@ if (Xhsm\Sm4::decrypt($key, $iv, $ct4, Xhsm\Sm4::MODE_CBC) !== 'payload') {
     fail('SM4 CBC roundtrip');
 }
 ok('SM4 CBC');
+
+$handles = Xhsm\Sm2::generateKeyPairHandles();
+$hsk = $handles->getPrivateKey();
+$hpk = $handles->getPublicKey();
+if ((string) $hsk !== '[xhsm: redacted]') {
+    fail('private key handle should redact __toString');
+}
+$hsig = $hsk->sign('handle-test');
+if (!$hpk->verify('handle-test', $hsig)) {
+    fail('opaque key sign/verify');
+}
+$sm4k = Xhsm\Sm4Key::fromHex($key);
+$giv = Xhsm\Sm4::generateIv(Xhsm\Sm4::MODE_GCM);
+$hct = $sm4k->encrypt($giv, 'gcm-payload', Xhsm\Sm4::MODE_GCM);
+if ($sm4k->decrypt($giv, $hct, Xhsm\Sm4::MODE_GCM) !== 'gcm-payload') {
+    fail('Sm4Key handle GCM');
+}
+ok('opaque key handles');
 
 $ctOpts = Xhsm\Sm4::encryptWithOptions($key, $iv, 'payload', ['mode' => Xhsm\Sm4::MODE_CBC]);
 if (Xhsm\Sm4::decryptWithOptions($key, $iv, $ctOpts, ['mode' => Xhsm\Sm4::MODE_CBC]) !== 'payload') {
