@@ -21,6 +21,7 @@ use xhsm_core::keys::{Sm2PrivateKey, Sm2PublicKey, Sm4Key};
 
 const REDACTED: &str = "[xhsm: redacted]";
 
+#[derive(Clone)]
 #[php_class]
 #[php(name = "Xhsm\\Sm2KeyPair")]
 pub struct Sm2KeyPair {
@@ -31,28 +32,31 @@ pub struct Sm2KeyPair {
 #[php_impl]
 impl Sm2KeyPair {
     #[php(getter, name = "privateKey")]
-    pub fn private_key(&self) -> &Sm2PrivateKeyHandle {
-        &self.private_key
+    pub fn private_key(&self) -> Sm2PrivateKeyHandle {
+        self.private_key.clone()
     }
 
     #[php(getter, name = "publicKey")]
-    pub fn public_key(&self) -> &Sm2PublicKeyHandle {
-        &self.public_key
+    pub fn public_key(&self) -> Sm2PublicKeyHandle {
+        self.public_key.clone()
     }
 }
 
+#[derive(Clone)]
 #[php_class]
 #[php(name = "Xhsm\\Sm2PrivateKey")]
 pub struct Sm2PrivateKeyHandle {
     inner: Sm2PrivateKey,
 }
 
+#[derive(Clone)]
 #[php_class]
 #[php(name = "Xhsm\\Sm2PublicKey")]
 pub struct Sm2PublicKeyHandle {
     inner: Sm2PublicKey,
 }
 
+#[derive(Clone)]
 #[php_class]
 #[php(name = "Xhsm\\Sm4Key")]
 pub struct Sm4KeyHandle {

@@ -2,7 +2,6 @@ use ext_php_rs::exception::PhpException;
 use ext_php_rs::prelude::*;
 use ext_php_rs::types::ZendHashTable;
 use xhsm_core::codec;
-use xhsm_core::format::Format as CoreFormat;
 use xhsm_core::sm2;
 
 use crate::exception::{guard, map_err};
