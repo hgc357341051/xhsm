@@ -9,8 +9,9 @@ declare(strict_types=1);
  * Do **not** cache handles keyed by key hex (hex would linger as array keys in
  * long-lived workers). Prefer passing handles; material bootstrap uses a fingerprint.
  *
- * Prod with `xhsm.allow_hex_keys=0`: pass encoding BINARY (raw) or BASE64
- * (standard Base64 of raw key bytes — helper-level; maps to Encoding::BINARY).
+ * Default bootstrap encoding is **BASE64** (Base64 of raw key bytes → Encoding::BINARY).
+ * Prod with `xhsm.allow_hex_keys=0`: use BASE64 or BINARY — not HEX.
+ * Pass `format`/`fmt` in sign/verify opts without also injecting `sig`/`wire`.
  * One-shot HEX→BINARY migration (needs allow_hex_keys=1 once):
  *   $bin = $sk->export(Xhsm\Encoding::BINARY);
  *   // file_put_contents('sk.bin', $bin)  OR  base64_encode($bin) into env
@@ -30,7 +31,7 @@ final class XhsmCrypto
      */
     public static function privateKey(
         string $material,
-        string $encoding = 'HEX'
+        string $encoding = 'BASE64'
     ): \Xhsm\Sm2PrivateKey {
         $enc = strtoupper($encoding);
         $fp = hash('sha256', $enc . "\0" . $material);
@@ -49,7 +50,7 @@ final class XhsmCrypto
      */
     public static function publicKey(
         string $material,
-        string $encoding = 'HEX'
+        string $encoding = 'BASE64'
     ): \Xhsm\Sm2PublicKey {
         $enc = strtoupper($encoding);
         $fp = hash('sha256', $enc . "\0" . $material);
@@ -69,13 +70,10 @@ final class XhsmCrypto
         string|\Xhsm\Sm2PrivateKey $sk,
         string $body,
         array $opts = [],
-        string $encoding = 'HEX'
+        string $encoding = 'BASE64'
     ): string {
         $key = $sk instanceof \Xhsm\Sm2PrivateKey ? $sk : self::privateKey($sk, $encoding);
-        return $key->sign($body, $opts + [
-            'sig' => \Xhsm\Sig::DER,
-            'wire' => \Xhsm\Wire::HEX,
-        ]);
+        return $key->sign($body, self::withSignDefaults($opts));
     }
 
     /**
@@ -88,13 +86,28 @@ final class XhsmCrypto
         string $body,
         string $sig,
         array $opts = [],
-        string $encoding = 'HEX'
+        string $encoding = 'BASE64'
     ): bool {
         $key = $pk instanceof \Xhsm\Sm2PublicKey ? $pk : self::publicKey($pk, $encoding);
-        return $key->verify($body, $sig, $opts + [
+        return $key->verify($body, $sig, self::withSignDefaults($opts));
+    }
+
+    /**
+     * Merge DER×HEX defaults only when caller did not pick legacy format/fmt
+     * (mixing format with sig/wire is rejected by the extension).
+     *
+     * @param array<string,mixed> $opts
+     * @return array<string,mixed>
+     */
+    private static function withSignDefaults(array $opts): array
+    {
+        if (array_key_exists('format', $opts) || array_key_exists('fmt', $opts)) {
+            return $opts;
+        }
+        return $opts + [
             'sig' => \Xhsm\Sig::DER,
             'wire' => \Xhsm\Wire::HEX,
-        ]);
+        ];
     }
 
     /** One-shot: HEX material → BINARY bytes (for file / Base64 env). Requires allow_hex_keys=1. */

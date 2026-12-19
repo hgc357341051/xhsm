@@ -17,6 +17,7 @@
 - SM2 sign **and** verify default **low-s** (PHP + `xhsm-verify`); pass `PERMISSIVE` only for legacy high-s peers; unknown JS policy **throws**
 - SM2-PKE decrypt accepts GmSSL-style leading `04` C1 via dual-try (canonical 64B preferred)
 - Prefer `Sm3::hmacVerify` / core `hmac_verify` over raw `==` on HMAC tags
+- SM4-ECB requires `allow_insecure_ecb=true` / `allowInsecureEcb` even if Cargo feature `ecb` is enabled (feature alone is not a silent bypass)
 
 ## Out of scope / documented limits
 

@@ -167,11 +167,13 @@ fn check_ecb_policy(opts: Sm4Options) -> Result<()> {
     if opts.mode != Sm4Mode::Ecb {
         return Ok(());
     }
-    if opts.allow_insecure_ecb || cfg!(feature = "ecb") {
+    // Feature `ecb` remains for build discovery / docs, but call sites must still
+    // pass allow_insecure_ecb=true (no silent Cargo-feature bypass).
+    if opts.allow_insecure_ecb {
         return Ok(());
     }
     Err(Error::invalid_param(
-        "SM4-ECB is insecure; pass allow_insecure_ecb=true or enable feature `ecb`",
+        "SM4-ECB is insecure; pass allow_insecure_ecb=true (feature `ecb` alone is not enough)",
     ))
 }
 

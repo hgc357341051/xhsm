@@ -9,9 +9,12 @@ Residual vulns/bugs after R14 backends + R16 SM9. Breaking only if callers relie
 - **RustCrypto SM2 engine decrypt blur:** short / ASN.1 parse / Auth → `Auth` (parity with libsm free-function path)
 - **SM9 Profile:** reject empty `msk_env`/`mpk_env`/`usk_env` when set; disagreeing `id`/`identity` → `InvalidParam`
 - **PHP SM9 `toHex`:** HEX deny checked **before** `E_USER_DEPRECATED` (`allow_hex_keys=0` parity with SM2 handles)
+- **SM4-ECB:** Cargo feature `ecb` no longer bypasses `allow_insecure_ecb` (explicit opt-in always)
+- **Examples `_shared`:** do not inject `sig`/`wire` when caller passes legacy `format`/`fmt`; default key encoding **BASE64**
+- **JS `xhsm-verify`:** empty `userId` throws (PHP parity); `BASE64URL` rejects non-string sig; SM9 KeyPair serialize/debug redact
 
 ### Docs / JS
-- Threat model / interop / migration note 1.3.2; `xhsm-verify` package version **1.3.2** (no API change)
+- Threat model / interop / migration note 1.3.2; `xhsm-verify` package version **1.3.2**
 
 ## 1.3.1 — R16 SM9 (feature-gated, default off)
 
