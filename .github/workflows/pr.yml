@@ -39,6 +39,8 @@ jobs:
         run: cargo clippy -p xhsm-core --all-targets -- -D warnings
       - name: clippy (core + engine-rustcrypto)
         run: cargo clippy -p xhsm-core --all-targets --features engine-rustcrypto -- -D warnings
+      - name: clippy (core RC-only, no libsm)
+        run: cargo clippy -p xhsm-core --all-targets --no-default-features --features engine-rustcrypto -- -D warnings
       - name: clippy (core + sm9)
         run: cargo clippy -p xhsm-core --features sm9 --all-targets -- -D warnings
       - name: clippy (php binding)
@@ -49,6 +51,8 @@ jobs:
         run: cargo test -p xhsm-core
       - name: test (core + engine-rustcrypto)
         run: cargo test -p xhsm-core --features engine-rustcrypto
+      - name: test (core RC-only, no libsm)
+        run: cargo test -p xhsm-core --no-default-features --features engine-rustcrypto
       - name: test (core + sm9)
         run: cargo test -p xhsm-core --features sm9
 

@@ -1,416 +1,442 @@
-# Changelog
+# 更新日志
 
-## 1.6.0 — Third-pass pros/cons (Engine opts, Format hard-remove, SM4 AAD/stream caps)
+## 1.7.0 — 第四轮优缺点（options 未知键、R14 libsm compile-out、batch 上限）
 
-Thin/hard/composable pass after 1.5.0. Binary-first; no Scenario; no fake anti-RE.
-**Breaking for Rust** `Sm2Engine` shorts / `decrypt_with_opts` opts bag / `Format` removed; profile/PHP/JS reject legacy `fmt`/`format`.
+在 1.6.0 之后的 thin/hard/composable 一轮。Binary 优先；不恢复 Scenario；无伪反调试。
+**对 Rust 破坏性：** 可 `--no-default-features --features engine-rustcrypto` 完全不链接 libsm。
+**对 PHP 软破坏：** 加密 options 拒绝未知键；HEX 流式构造路径发出 `E_USER_DEPRECATED`。
 
-### Changed (breaking Rust / soft PHP·JS)
+### 变更（破坏 / 软破坏）
 
-- **`Sm2Engine` opts-first:** trait shorts match free encoding-only defaults; `decrypt_with_opts` takes `Sm2EncryptOpts` (mode only on decrypt)
-- **`Format` removed:** profile / PHP / JS accept `sig`+`wire` only (welded tokens rejected)
-- **SM4 GCM AAD + inner caps** aligned to 16 MiB one-shot; CTR/GCM streams capped at **256 MiB**
-- **`CtrStream::update` / `update_inplace` → `Result`** (stream oversize → `InvalidParam`)
-- Removed no-op feature `sm4-gcm`; removed public `generate_iv_hex`
+- **PHP options 未知键拒绝：** 与 Profile 对齐；拼写错误不再静默落到 LowS/GCM/Hex 默认
+- **R14 收口：** `engine-libsm = ["dep:libsm"]`；`--no-default-features --features engine-rustcrypto` 时 free fn / `DefaultSm2Engine` 走 RustCrypto，公钥 on-curve 不依赖 libsm
+- **`sign_many` / `verify_many`：** `MAX_BATCH` = 10_000 → `InvalidParam`
+- HEX `Sm4::ctrStream` / `Sm4Ctr::fromHex`、裸 `Sm3Hasher::__construct` → `E_USER_DEPRECATED`（请用 `Sm4Key::ctrStream` / `Sm3::hasher()`）
 
-### Added / hardened
+### 新增 / 加固
 
-- Wipe-on-drop for GCM keystream buffers (`j0` / counter / `ks_block`)
-- PHP `Sm3::hasher` / `Sm2::generateKeyPair` via `Default*Engine`; HEX `Sm4::ctrStream` documented as bootstrap-only
+- `Xhsm\Codec::base64UrlEncode` / `base64UrlDecode`（无 pad 编码；解码允许可选 pad）
+- CI：RC-only clippy + test（无 libsm）
+- 根目录文档改为中文；`xhsm_version()` → **1.7.0**
 
-### Docs
+### 文档
 
-- design-v1.1 / interop / migration / threat-model / README / stubs; JS package **1.6.0**
+- README / CHANGELOG 中文；migration / interop / threat-model 补充 1.7.0；stubs / JS **1.7.0**
 
-## 1.5.0 — Second-pass pros/cons (shared wire, SM4 caps, Engine bridges)
+## 1.6.0 — 第三轮优缺点（Engine opts、硬删 Format、SM4 AAD/流式上限）
 
-Thin/hard/composable pass after 1.4.0. Binary-first; no Scenario; no fake anti-RE. **Breaking for Rust** short batch signatures / removed `decrypt_auto` / soft-deprecated `Format`; PHP options surface unchanged.
+1.5.0 之后的 thin/hard/composable 一轮。Binary 优先；无 Scenario；无伪反调试。
+**对 Rust 破坏性：** `Sm2Engine` 短签名 / `decrypt_with_opts` opts 袋 / 移除 `Format`；profile/PHP/JS 拒绝遗留 `fmt`/`format`。
 
-### Changed (breaking Rust)
+### 变更（破坏 Rust / 软 PHP·JS）
 
-- **Shared SM2 wire layout:** `sm2::wire` owns arrange/split/ASN.1/GmSSL dual-try/size gates; libsm PKE + `RustCryptoSm2Engine` share one truth
-- **Batch shorts aligned:** `sign_many` / `verify_many` take encoding only (LowS defaults); policy/user id via `*_many_with_opts`
-- **Removed `decrypt_auto`** (use `decrypt`; Asn1 routed since 1.4.0)
-- **`with_uncompressed_c1_prefix` → `pub(crate)`** — prefer `Sm2EncryptOpts.uncompressed_c1_prefix`
-- **`Format` soft-deprecated** (`#[deprecated]` since 1.5.0); prefer `SigWire` / Sig×Wire
+- **`Sm2Engine` opts-first：** trait 短方法与 free 编码-only 默认一致；`decrypt_with_opts` 接受 `Sm2EncryptOpts`（解密仅用 mode）
+- **移除 `Format`：** profile / PHP / JS 仅接受 `sig`+`wire`（焊接 token 拒绝）
+- **SM4 GCM AAD + 内层上限** 对齐单次 16 MiB；CTR/GCM 流上限 **256 MiB**
+- **`CtrStream::update` / `update_inplace` → `Result`**（超限 → `InvalidParam`）
+- 移除空操作 feature `sm4-gcm`；移除公开 `generate_iv_hex`
 
-### Added / hardened
+### 新增 / 加固
 
-- **SM4 one-shot size caps:** `MAX_PLAINTEXT` = 16 MiB; oversize encrypt → `InvalidParam`; oversize decrypt → blurred `Auth` (streams remain the large-body path)
-- **PHP SM3/SM4/SM9 → `Default*Engine`** (completes 1.4.0 SM2 bridge pattern)
-- **Unified PHP `map_decrypt_err`** (InvalidFormat/InvalidParam/Decode/Auth → Auth; matches core `blur_decrypt`)
+- GCM 密钥流缓冲 wipe-on-drop（`j0` / counter / `ks_block`）
+- PHP `Sm3::hasher` / `Sm2::generateKeyPair` 经 `Default*Engine`；HEX `Sm4::ctrStream` 文档标明仅引导用途
+
+### 文档
+
+- design-v1.1 / interop / migration / threat-model / README / stubs；JS 包 **1.6.0**
+
+## 1.5.0 — 第二轮优缺点（共享 wire、SM4 上限、Engine 桥接）
+
+1.4.0 之后。Binary 优先；无 Scenario；无伪反调试。**对 Rust 破坏性：** 批量短签名 / 移除 `decrypt_auto` / 软弃用 `Format`；PHP options 面不变。
+
+### 变更（破坏 Rust）
+
+- **共享 SM2 wire：** `sm2::wire` 统一 arrange/split/ASN.1/GmSSL dual-try/体积门；libsm PKE 与 `RustCryptoSm2Engine` 同一真相
+- **批量短方法对齐：** `sign_many` / `verify_many` 仅接受 encoding（LowS 默认）；策略/用户 id 走 `*_many_with_opts`
+- **移除 `decrypt_auto`**（用 `decrypt`；Asn1 自 1.4.0 已路由）
+- **`with_uncompressed_c1_prefix` → `pub(crate)`** — 优先 `Sm2EncryptOpts.uncompressed_c1_prefix`
+- **`Format` 软弃用**（`#[deprecated]` since 1.5.0）；优先 `SigWire` / Sig×Wire
+
+### 新增 / 加固
+
+- **SM4 单次体积上限：** `MAX_PLAINTEXT` = 16 MiB；超限加密 → `InvalidParam`；超限解密 → 模糊 `Auth`（大包走流）
+- **PHP SM3/SM4/SM9 → `Default*Engine`**（补全 1.4.0 SM2 桥接）
+- **统一 PHP `map_decrypt_err`**（InvalidFormat/InvalidParam/Decode/Auth → Auth）
 - **`Sm3Engine::hmac_verify`**
-- **RC ASN.1 C2 oversize** covered by shared wire helper + unit test
+- **RC ASN.1 C2 超限** 由共享 wire 覆盖 + 单测
 
-### Docs
+### 文档
 
-- design-v1.1 / interop / migration / threat-model / README / stubs; JS package **1.5.0**
+- design-v1.1 / interop / migration / threat-model / README / stubs；JS 包 **1.5.0**
 
-## 1.4.0 — Pros/cons reshape (opts-first SM2, PKE caps, Engine bridge)
+## 1.4.0 — 优缺点重塑（opts-first SM2、PKE 上限、Engine 桥）
 
-Thin/hard/composable pass after 1.3.3. Binary-first; no Scenario; no fake anti-RE. **Breaking for Rust** combinatorial free-fn callers; PHP options surface unchanged.
+1.3.3 之后。Binary 优先；无 Scenario；无伪反调试。**对 Rust 破坏性：** 组合式 free-fn 调用方；PHP options 面不变。
 
-### Changed (breaking Rust)
+### 变更（破坏 Rust）
 
-- **SM2 free API opts-first:** `sign_with_opts` / `verify_with_opts` / `sign_many_with_opts` / `verify_many_with_opts`; short `sign`/`verify`/`sign_many`/`verify_many` keep defaults. Removed `sign_with_policy` / `sign_with_id` / `sign_with_id_and_policy` (and verify/many twins)
-- **`Sm2SignOpts` / `Sm2EncryptOpts`** moved to `sm2` (engine re-exports); single option bag for free fns + Engine
-- **`sm2::decrypt` routes Asn1** (was `decrypt_auto` only); `decrypt_auto` deprecated alias
-- **PHP `sm2_bridge`** → `DefaultSm2Engine` (no parallel free-fn assembly)
+- **SM2 free API opts-first：** `sign_with_opts` / `verify_with_opts` / `sign_many_with_opts` / `verify_many_with_opts`；短 `sign`/`verify`/`sign_many`/`verify_many` 保留默认。移除 `sign_with_policy` / `sign_with_id` / `sign_with_id_and_policy`（及 verify/many 孪生）
+- **`Sm2SignOpts` / `Sm2EncryptOpts`** 迁到 `sm2`（engine 再导出）
+- **`sm2::decrypt` 路由 Asn1**（原仅 `decrypt_auto`）；`decrypt_auto` 弃用别名
+- **PHP `sm2_bridge`** → `DefaultSm2Engine`
 
-### Added / hardened
+### 新增 / 加固
 
-- **SM2-PKE / SM9 size caps:** `MAX_PLAINTEXT` = 1 MiB; oversize encrypt → `InvalidParam`; oversize decrypt → blurred `Auth`
-- **`encrypt_with_opts`** on free path (optional C1 `0x04` prefix)
-- **Cross-backend CI:** C1C2C3, Asn1, GmSSL `04` prefix both directions (`engine-rustcrypto`)
+- **SM2-PKE / SM9 体积上限：** `MAX_PLAINTEXT` = 1 MiB
+- **`encrypt_with_opts`**（可选 C1 `0x04` 前缀）
+- **跨后端 CI：** C1C2C3、Asn1、GmSSL `04` 前缀双向（`engine-rustcrypto`）
 
-### Docs
+### 文档
 
-- design-v1.1 / interop / migration note 1.4.0; JS package **1.4.0**
+- design-v1.1 / interop / migration 1.4.0；JS 包 **1.4.0**
 
-## 1.3.3 — Expand / optimize (GCM stream, batch SM2, ergonomics)
+## 1.3.3 — 扩展 / 优化（GCM 流、批量 SM2、易用性）
 
-举一反三 on the thin/hard/composable surface after 1.3.2 dig hardening. No Scenario; Binary-first; no fake anti-RE.
+1.3.2 加固后的举一反三。无 Scenario；Binary 优先；无伪反调试。
 
-### Added
+### 新增
 
-- **SM4-GCM encrypt stream:** core `GcmEncryptStream` + PHP `Sm4Key::gcmEncryptStream` / `Xhsm\Sm4Gcm` (`update` + `finalize` → 16B tag). Decrypt stays one-shot (trailing tag)
-- **SM2 batch:** core `sign_many` / `verify_many` (shared `SigCtx` + key load); PHP `Sm2PrivateKey::signMany` / `Sm2PublicKey::verifyMany`; Engine defaults + libsm override
-- **CTR `update_inplace`:** zero-extra-alloc keystream XOR in core
-- **Profile ergonomics:** validated `fields` snapshot; PHP `alg()` / `keys()` / `get()` / `getBool()`
-- **`examples/_shared`:** SM4 + SM2-PKE helpers, `verifyMany`, `sm4Key` bootstrap
-- **JS `xhsm-verify`:** `verifyMany`; Sig×Wire matrix tests from `tests/vectors/sm2_sig_wire_matrix.json` (package **1.3.3**)
+- **SM4-GCM 加密流：** 核心 `GcmEncryptStream` + PHP `Sm4Key::gcmEncryptStream` / `Xhsm\Sm4Gcm`（`update` + `finalize` → 16B tag）。解密仍为单次（tag 在末尾）
+- **SM2 批量：** 核心 `sign_many` / `verify_many`；PHP `signMany` / `verifyMany`；Engine 默认 + libsm 覆盖
+- **CTR `update_inplace`：** 零额外分配密钥流 XOR
+- **Profile 易用性：** 校验后的 `fields` 快照；PHP `alg()` / `keys()` / `get()` / `getBool()`
+- **`examples/_shared`：** SM4 + SM2-PKE 辅助、`verifyMany`、`sm4Key` 引导
+- **JS `xhsm-verify`：** `verifyMany`；Sig×Wire 矩阵测试（包 **1.3.3**）
 - Engine `Sm4Engine::{ctr_stream,gcm_encrypt_stream}`
 
-### Docs
+### 文档
 
-- design-v1.1 R5 GCM stream marked done; interop / migration / README / stubs
+- design-v1.1 R5 GCM 流标完成；interop / migration / README / stubs
 
-## 1.3.2 — Post-1.3.1 deep-dig hardening
+## 1.3.2 — 1.3.1 后深挖加固
 
-Residual vulns/bugs after R14 backends + R16 SM9. Breaking only if callers relied on distinct decrypt `ErrorKind`s for malformed SM9 / RustCrypto ciphertexts.
+残余漏洞/缺陷。若调用方依赖畸形 SM9 / RustCrypto 密文上不同的解密 `ErrorKind`，则为破坏性。
 
-### Security / correctness
-- **SM9 decrypt ErrorKind blur:** short CT / off-curve C1 / MAC fail → single `Auth` (was `InvalidParam` / `InvalidKey` / `Auth` oracle); empty id + bad user key stay precise
-- **RustCrypto SM2 engine decrypt blur:** short / ASN.1 parse / Auth → `Auth` (parity with libsm free-function path)
-- **RustCrypto ASN.1 decrypt:** fixed-C1 only — no GmSSL dual-try on packed wire (libsm 1.2.4 parity)
-- **SM9 Profile:** reject empty `msk_env`/`mpk_env`/`usk_env` when set; disagreeing `id`/`identity` → `InvalidParam`
-- **PHP SM9 `toHex`:** HEX deny checked **before** `E_USER_DEPRECATED` (`allow_hex_keys=0` parity with SM2 handles)
-- **SM4-ECB:** Cargo feature `ecb` no longer bypasses `allow_insecure_ecb` (explicit opt-in always)
-- **Examples `_shared`:** do not inject `sig`/`wire` when caller passes legacy `format`/`fmt`; default key encoding **BASE64**
-- **JS `xhsm-verify`:** empty `userId` throws (PHP parity); `BASE64URL` rejects non-string sig; SM9 KeyPair serialize/debug redact
+### 安全 / 正确性
 
-### Docs / JS
-- Threat model / interop / migration note 1.3.2; `xhsm-verify` package version **1.3.2**
+- **SM9 解密 ErrorKind 模糊：** 过短 CT / 离曲线 C1 / MAC 失败 → 统一 `Auth`
+- **RustCrypto SM2 引擎解密模糊：** 过短 / ASN.1 解析 / Auth → `Auth`（与 libsm free 路径对齐）
+- **RustCrypto ASN.1 解密：** 仅固定 C1 — packed wire 不做 GmSSL dual-try
+- **SM9 Profile：** 空 `msk_env`/`mpk_env`/`usk_env` 拒绝；冲突的 `id`/`identity` → `InvalidParam`
+- **PHP SM9 `toHex`：** HEX 拒绝在 `E_USER_DEPRECATED` 之前检查
+- **SM4-ECB：** Cargo feature `ecb` 不再绕过 `allow_insecure_ecb`
+- **Examples `_shared`：** 调用方传遗留 `format`/`fmt` 时不注入 `sig`/`wire`；默认密钥编码 **BASE64**
+- **JS `xhsm-verify`：** 空 `userId` 抛错；`BASE64URL` 拒绝非字符串签名；SM9 KeyPair serialize/debug 脱敏
 
-## 1.3.1 — R16 SM9 (feature-gated, default off)
+### 文档 / JS
 
-Identity-based SM9 (GB/T 38635) via in-memory keys. **Default builds unchanged** — enable with Cargo feature `sm9`. R14 backends from 1.3.0 untouched.
+- threat-model / interop / migration 1.3.2；`xhsm-verify` 包 **1.3.2**
 
-### Added
+## 1.3.1 — R16 SM9（feature 门控，默认关）
 
-- `xhsm-core` feature `sm9`: opaque master/user keys, sign/verify, encrypt/decrypt (libsmx backend; no tempfile; `Result`-mapped errors)
+基于身份的 SM9（GB/T 38635），内存密钥。**默认构建不变** — 用 Cargo feature `sm9` 启用。不改动 1.3.0 的 R14 后端。
+
+### 新增
+
+- `xhsm-core` feature `sm9`：不透明主密钥/用户密钥、签名/验签、加解密（libsmx；无 tempfile；`Result` 映射错误）
 - `engine::Sm9Engine` + `DefaultSm9Engine`
-- Profile algs `sm9_sign` / `sm9_enc` (when feature on)
-- PHP (feature `sm9`): `Xhsm\Sm9`, master/user key handles, Wire options, BINARY import/export
-- CI: clippy/test/smoke with `--features sm9`
+- Profile 算法 `sm9_sign` / `sm9_enc`（feature 开时）
+- PHP（feature `sm9`）：`Xhsm\Sm9`、主/用户密钥句柄、Wire 选项、BINARY 导入导出
+- CI：带 `--features sm9` 的 clippy/test/smoke
 - `tests/php/smoke_sm9.php`
 
-### Docs
+### 文档
 
-- design-v1.1 R16 marked done (1.3.1); threat model / interop / migration / README note feature-off default
+- design-v1.1 R16 标完成（1.3.1）；threat-model / interop / migration / README 注明默认关闭
 
-## 1.3.0 — R14 pluggable crypto backends
+## 1.3.0 — R14 可插拔密码后端
 
-Cargo features for swappable SM2 engines. PHP Binary / Wire / SigPolicy contracts unchanged. No R16 SM9.
+可切换 SM2 引擎的 Cargo features。PHP Binary / Wire / SigPolicy 约定不变。无 R16 SM9。
 
-### Added
+### 新增
 
-- Feature `engine-libsm` (**default on**): documents production SM2 path (libsm + `DefaultSm2Engine`)
-- Feature `engine-rustcrypto` (**default off**): `RustCryptoSm2Engine` (`sm2` 0.14) with xhsm wire (64B C1, DER/RAW, LowS re-roll)
-- `Sm2SignOpts` / `Sm2EncryptOpts` on `Sm2Engine` (user id, policy, optional C1 `0x04` prefix)
-- CI: clippy + tests with `--features engine-rustcrypto`
-- Cross-backend sign / PKE roundtrip unit tests when the feature is enabled
+- Feature `engine-libsm`（**默认开**）：生产 SM2 路径（libsm + `DefaultSm2Engine`）
+- Feature `engine-rustcrypto`（**默认关**）：`RustCryptoSm2Engine`（`sm2` 0.14）对齐 xhsm wire
+- `Sm2SignOpts` / `Sm2EncryptOpts` 挂在 `Sm2Engine`
+- CI：带 `--features engine-rustcrypto` 的 clippy + 测试
+- 跨后端签名 / PKE 往返单测（feature 开时）
 
-### Docs
+### 文档
 
-- `design-v1.1` R14 marked done; migration / interop / README backend table
+- `design-v1.1` R14 标完成；migration / interop / README 后端表
 
-## 1.2.5 — Post-1.2.4 deep-dig hardening
+## 1.2.5 — 1.2.4 后深挖加固
 
-Residual vulns/bugs + PHP/native crypto interop after 1.2.4. No R14/R16.
+残余漏洞/缺陷 + PHP/原生互通。无 R14/R16。
 
-### Security / correctness
-- **Core decrypt ErrorKind blur:** SM2-PKE / SM4 public `decrypt` maps `InvalidFormat`/`InvalidParam`/`Decode`/`Auth` → single `Auth` (`decrypt failed`) for Rust/FFI consumers (PHP already blurred); ASN.1 parse/length included
-- **Profile:** reject empty `sk_env`/`pk_env`/`user_id` when set; disagreeing `c1Prefix`/`c1_prefix` → `InvalidParam`
-- **PHP options type-strict:** present known keys with wrong PHP type (e.g. `mode => 1`, `allowInsecureEcb => 1`) → `ERR_INVALID_PARAM` (no silent default); AAD read as binary zend bytes
-- **`Sm3::hmacVerify`:** constant-time HMAC-SM3 verify (raw 32B or 64-char hex tag)
-- **`toHex`:** HEX deny checked **before** `E_USER_DEPRECATED` when `allow_hex_keys=0`
+### 安全 / 正确性
 
-### Docs / JS / interop
-- Default `xhsm.allow_hex_keys=1` kept for compat; prod **must** set `0` (documented explicitly)
-- JS `binaryToHex` accepts `ArrayBuffer`; `verifySignature` options optional in d.ts; package **1.2.5**
-- GmSSL CLI third-party CT+SK capture still optional; synthetic dual-try vectors unchanged
+- **核心解密 ErrorKind 模糊：** SM2-PKE / SM4 公开 `decrypt` 将 `InvalidFormat`/`InvalidParam`/`Decode`/`Auth` → 单一 `Auth`
+- **Profile：** 空 `sk_env`/`pk_env`/`user_id` 拒绝；冲突 `c1Prefix`/`c1_prefix` → `InvalidParam`
+- **PHP options 类型严格：** 已知键类型错误 → `ERR_INVALID_PARAM`；AAD 按二进制 zend 字节读取
+- **`Sm3::hmacVerify`：** 常量时间 HMAC-SM3 校验
+- **`toHex`：** `allow_hex_keys=0` 时在弃用警告前拒绝 HEX
 
-## 1.2.4 — Post-1.2.3 deep-dig hardening
+### 文档 / JS / 互通
 
-Remaining vulns/bugs + prod HEX-deny path after 1.2.3. No R14/R16. Breaking if you rely on accepting off-curve SM2 public keys at import.
+- 默认 `xhsm.allow_hex_keys=1` 保留兼容；生产 **必须** 设 `0`
+- JS `binaryToHex` 接受 `ArrayBuffer`；包 **1.2.5**
+- GmSSL CLI 第三方 CT+SK 采集仍可选；合成 dual-try 向量不变
 
-### Fixed
+## 1.2.4 — 1.2.3 后深挖加固
 
-- SM2 public key **on-curve validation at import** (off-curve / malformed → `InvalidKey`)
-- Dual-try GmSSL C1: extra short-prefix negative test (no panic / false accept)
-- ASN.1 PKE decrypt no longer re-enters GmSSL dual-try (fixed-C1 only after pack)
-- SM4-GCM decrypt mirrors encrypt size caps (CT / AAD); empty SM2 `user_id` rejected
+若依赖导入时接受离曲线 SM2 公钥，则为破坏性。无 R14/R16。
 
-### Added
+### 修复
 
-- Profile `key_encoding` (`HEX` \| `BASE64` \| `BINARY`) + PKE `c1Prefix` / `c1_prefix` bools
-- Examples prod path for `xhsm.allow_hex_keys=0`: `_shared` / FastAdmin / Symfony BASE64→BINARY bootstrap + one-shot HEX→BINARY helpers
-- Migration recipe for HEX deny + Base64 env / secret-file BINARY
+- SM2 公钥 **导入时 on-curve 校验**
+- GmSSL C1 dual-try：额外短前缀负例
+- ASN.1 PKE 解密不再重入 GmSSL dual-try
+- SM4-GCM 解密镜像加密体积上限；空 SM2 `user_id` 拒绝
 
-### Docs
+### 新增
 
-- Threat model / interop / migration / FastAdmin README for HEX=0 prod path and Zend scrub realism
+- Profile `key_encoding`（`HEX` \| `BASE64` \| `BINARY`）+ PKE `c1Prefix` / `c1_prefix`
+- Examples 生产路径：`allow_hex_keys=0` 的 BASE64→BINARY 引导 + 一次性 HEX→BINARY
+- HEX 拒绝 + Base64 环境 / 密钥文件 BINARY 的迁移配方
 
-## 1.2.3 — Post-1.2.2 deep-dig hardening
+### 文档
 
-Residual vulns/bugs + PHP/native crypto interop after 1.2.2. No R14/R16. Breaking if you rely on HEX keys with `xhsm.allow_hex_keys=0`.
+- threat-model / interop / migration / FastAdmin README（HEX=0 与 Zend scrub 现实）
 
-### Fixed
+## 1.2.3 — 1.2.2 后深挖加固
 
-- SM2-PKE decrypt accepts GmSSL/Tongsuo **65-byte C1** (`04||X||Y`) via dual-try; encrypt option `c1Prefix` / core `with_uncompressed_c1_prefix`
-- SM4 decrypt blurs **IV hex / IV length** (`InvalidFormat` / `InvalidParam`) with wire+crypto → `ERR_AUTH`
-- SM2 private key **range check** (`0 < sk < n`) at import, not only at first use
-- `PhpBytes` Drop zeroize + redacted `Debug` (less accidental log leakage)
+若在 `xhsm.allow_hex_keys=0` 下仍依赖 HEX 密钥，则为破坏性。无 R14/R16。
 
-### Added
+### 修复
 
-- INI `xhsm.allow_hex_keys` (default `1`, SYSTEM): when `0`, deny HEX `fromHex`/`import`/`export`/`toHex`/`Sm4Ctr::fromHex`
-- INI `xhsm.scrub_zend_strings` (default `0`, SYSTEM): experimental best-effort wipe of unique non-interned zend_strings after key material copy
-- Real `E_USER_DEPRECATED` on `toHex()` when HEX remains allowed
-- Vector lock notes `tests/vectors/sm2_pke_gmssl_c1.json`
+- SM2-PKE 解密接受 GmSSL/Tongsuo **65 字节 C1**（`04||X||Y`）dual-try；加密选项 `c1Prefix`
+- SM4 解密将 **IV hex / IV 长度** 与 wire+crypto 一并模糊 → `ERR_AUTH`
+- SM2 私钥 **范围检查**（`0 < sk < n`）在导入时
+- `PhpBytes` Drop zeroize + 脱敏 `Debug`
 
-### Docs
+### 新增
 
-- Threat model / interop / migration for HEX ini gate, Zend scrub limits, GmSSL C1 dual-try
+- INI `xhsm.allow_hex_keys`（默认 `1`，SYSTEM）
+- INI `xhsm.scrub_zend_strings`（默认 `0`，SYSTEM）
+- HEX 仍允许时 `toHex()` 真实 `E_USER_DEPRECATED`
+- 向量锁定说明 `tests/vectors/sm2_pke_gmssl_c1.json`
 
-## 1.2.2 — Post-1.2.1 deep-dig hardening
+### 文档
 
-Residual security / interop pass after 1.2.1. No R14/R16.
+- threat-model / interop / migration（HEX ini、Zend scrub 限制、GmSSL C1 dual-try）
 
-### Fixed
+## 1.2.2 — 1.2.1 后深挖加固
 
-- PHP decrypt oracle blur now includes **wire decode** failures (`InvalidFormat` / `Decode`) → `ERR_AUTH` (SM2-PKE + SM4)
-- JS `xhsm-verify`: `LOW-S` / `LEGACY` policy aliases; **unknown policy throws**; TypedArray/`Buffer` msg normalized; strict DER (trailing / non-shortest INTEGER); default options DER×HEX; reject mixed `format`+`sig`/`wire`
-- Profile / options reject mixed welded `format`/`fmt` with orthogonal `sig`/`wire`
-- SM2-PKE wipe shared-secret coords (`x2`/`y2`) and KDF scratch buffers
-- FastAdmin: cache handles by env name; forward profile `wire` / `allowInsecureEcb` / `sigPolicy`
-- `Sm4Key::{encrypt,decrypt}` parse options inside FFI `guard`
+安全 / 互通补丁。无 R14/R16。
 
-### Added
+### 修复
 
-- `Encoding::BINARY` import/export (raw key bytes; preferred over HEX to reduce reinjection)
-- `xhsm-verify` re-exports `base64UrlToHex` / `binaryToHex`; peer `sm-crypto` floor **^0.5.0**
-- SM2-PKE format lock notes + sm-crypto live layout check (no private keys committed)
+- PHP 解密预言机模糊现含 **wire 解码** 失败 → `ERR_AUTH`
+- JS `xhsm-verify`：`LOW-S` / `LEGACY` 策略别名；**未知策略抛错**；严格 DER；默认 DER×HEX；拒绝混用 `format`+`sig`/`wire`
+- Profile / options 拒绝焊接 `format`/`fmt` 与正交 `sig`/`wire` 混用
+- SM2-PKE 擦除共享秘密坐标与 KDF 临时缓冲
+- FastAdmin：按环境名缓存句柄；转发 profile `wire` / `allowInsecureEcb` / `sigPolicy`
+- `Sm4Key::{encrypt,decrypt}` 在 FFI `guard` 内解析 options
 
-### Docs
+### 新增
 
-- Threat model / interop / migration updated for wire-inclusive oracle blur, BINARY encoding, sm-crypto 0.5
+- `Encoding::BINARY` 导入导出（原始密钥字节；优先于 HEX）
+- `xhsm-verify` 再导出 `base64UrlToHex` / `binaryToHex`；peer `sm-crypto` 下限 **^0.5.0**
+- SM2-PKE 格式锁定说明 + sm-crypto 现场布局检查（不提交私钥）
 
-## 1.2.1 — Hardening audit fixes (FFI, LowS, oracles, interop)
+### 文档
 
-Post-1.2.0 security/bug audit (XHS-16). No R14/R16 features.
+- threat-model / interop / migration（含 wire 的预言机模糊、BINARY、sm-crypto 0.5）
 
-### Fixed
+## 1.2.1 — 加固审计修复（FFI、LowS、预言机、互通）
 
-- FFI `guard` on SM2/SM4 crypto hot paths (sign/verify/encrypt/decrypt/CTR update)
-- JS `xhsm-verify` **real** LowS: parse DER/RAW `s` and reject `s > n/2` (default policy)
-- PHP decrypt oracle blur: SM2-PKE / SM4 map Decode+Auth → `ERR_AUTH` at binding
-- Options accept `format` (alias of `fmt`) and `user_id` (alias of `userId`)
-- Profile rejects wrong-typed known keys (`ProfileValue::Other`)
-- SM2-PKE zeroize of KDF / candidate plaintext on auth-fail paths
-- examples `_shared` no longer caches handles keyed by hex material
-- FastAdmin helper reads `alg` (and legacy `kind`); was broken after 1.2 profile rename
-- `Sm4Key::ctrStream` / `Sm4Key::toHex`; CI clippy `-p xhsm` on PR; smoke LowS-adjacent + debugInfo
+1.2.0 后安全/缺陷审计（XHS-16）。无 R14/R16。
 
-### Docs
+### 修复
 
-- `docs/interop.md` refreshed for 1.2 wire matrix, native PHP / GmSSL peers, frameworks
+- SM2/SM4 热路径 FFI `guard`
+- JS `xhsm-verify` **真实** LowS：解析 DER/RAW `s` 并拒绝 `s > n/2`
+- PHP 解密预言机模糊：SM2-PKE / SM4 将 Decode+Auth → `ERR_AUTH`
+- Options 接受 `format`（`fmt` 别名）与 `user_id`（`userId` 别名）
+- Profile 拒绝类型错误的已知键
+- SM2-PKE 在认证失败路径 zeroize KDF / 候选明文
+- examples `_shared` 不再按 hex 材料缓存句柄
+- FastAdmin 读取 `alg`（及遗留 `kind`）
+- `Sm4Key::ctrStream` / `Sm4Key::toHex`；PR CI clippy `-p xhsm`；smoke LowS 邻接 + debugInfo
 
-## 1.2.0 — Split SM2, export gate, Profile harden, JS Sig×Wire
+### 文档
 
-Implements design-v1.1 R7–R13 + R15 (R14 backend features deferred; R16 SM9 skipped).
+- `docs/interop.md` 刷新 1.2 wire 矩阵、原生 PHP / GmSSL peer、框架
 
-### Added
+## 1.2.0 — 拆分 SM2、导出门控、Profile 加固、JS Sig×Wire
 
-- `Xhsm\Encoding` + `Key::export(Encoding::HEX)` (explicit export)
-- Core `profile` validator; PHP `Profile::fromArray` rejects **unknown keys**; accepts `kind` as `alg` alias
-- Key `__serialize` / `__sleep` deny (R10 finish)
-- `xhsm-verify` `sig`×`wire` (+ Base64Url/Binary) with legacy `format` still accepted; CI runs `npm test`
-- `examples/_shared/XhsmCrypto.php`; framework helpers require it
-- Core `kat/` module (SM4-GCM vectors); SM2-PKE uses RustCrypto SM3 (unified digester)
+实现 design-v1.1 R7–R13 + R15（R14 后端 feature 延后；跳过 R16 SM9）。
 
-### Changed
+### 新增
 
-- Split `sm2.rs` → `sm2/{keygen,sign,pke,tests}.rs`
-- FastAdmin sample profiles use `alg` + orthogonal `sig`/`wire`
-- Quarantine note for `docs/archive/trae`
-- Workspace version **1.2.0**
+- `Xhsm\Encoding` + `Key::export(Encoding::HEX)`
+- 核心 `profile` 校验器；PHP `Profile::fromArray` **拒绝未知键**；接受 `kind` 作为 `alg` 别名
+- 密钥 `__serialize` / `__sleep` 拒绝（R10 收尾）
+- `xhsm-verify` `sig`×`wire`（+ Base64Url/Binary）；遗留 `format` 仍接受；CI 跑 `npm test`
+- `examples/_shared/XhsmCrypto.php`；框架助手依赖之
+- 核心 `kat/`（SM4-GCM 向量）；SM2-PKE 使用 RustCrypto SM3
 
-### Deprecated
+### 变更
 
-- Bare `toHex()` — prefer `export('HEX')`
+- 拆分 `sm2.rs` → `sm2/{keygen,sign,pke,tests}.rs`
+- FastAdmin 样例 profile 使用 `alg` + 正交 `sig`/`wire`
+- `docs/archive/trae` 隔离说明
+- 工作区版本 **1.2.0**
 
-## 1.1.0 — Wire::Binary / Base64Url, engines, CTR stream
+### 弃用
 
-Implements design-v1.1 tranche R1–R5 (+ cheap R6/R10). See [`docs/design-v1.1.md`](docs/design-v1.1.md).
+- 裸 `toHex()` — 请用 `export('HEX')`
 
-### Added
+## 1.1.0 — Wire::Binary / Base64Url、引擎、CTR 流
 
-- `Wire::BINARY` and `Wire::BASE64_URL` for SM2 signatures and (via options) SM2-PKE / SM4 ciphertext
-- Core `codec::{encode_wire,decode_wire,base64url_*}` + `SigWire` (orthogonal sig×wire)
-- `xhsm_core::engine` traits (`Sm2Engine` / `Sm3Engine` / `Sm4Engine`) with Default backends
-- SM4-CTR streaming: core `CtrStream`, PHP `Xhsm\Sm4Ctr` / `Sm4::ctrStream`
-- Key handles `__debugInfo` redaction
+实现 design-v1.1 批次 R1–R5（+ 廉价 R6/R10）。见 [`docs/design-v1.1.md`](docs/design-v1.1.md)。
 
-### Changed
+### 新增
 
-- `Sm2SigPolicy::default()` is **LowS** (was Permissive); `Sm4Options::default().mode` is **Gcm** (was Cbc)
-- Workspace version **1.1.0**
+- `Wire::BINARY` 与 `Wire::BASE64_URL`（SM2 签名及经 options 的 SM2-PKE / SM4 密文）
+- 核心 `codec::{encode_wire,decode_wire,base64url_*}` + `SigWire`
+- `xhsm_core::engine` traits（`Sm2Engine` / `Sm3Engine` / `Sm4Engine`）及 Default 后端
+- SM4-CTR 流：核心 `CtrStream`，PHP `Xhsm\Sm4Ctr` / `Sm4::ctrStream`
+- 密钥句柄 `__debugInfo` 脱敏
 
-### Unchanged
+### 变更
 
-- Opaque keys; no Scenario; hand-rolled SM4-GCM + KATs; default wire remains Hex
+- `Sm2SigPolicy::default()` 为 **LowS**（原 Permissive）；`Sm4Options::default().mode` 为 **Gcm**（原 Cbc）
+- 工作区版本 **1.1.0**
 
-## 1.0.0 — Key-centric PHP API
+### 未变
 
-Breaking redesign per [`docs/design-v1.md`](docs/design-v1.md) (D1–D5 decided).
+- 不透明密钥；无 Scenario；手写 SM4-GCM + KAT；默认 wire 仍为 Hex
 
-### Breaking
+## 1.0.0 — 密钥中心 PHP API
 
-- Removed static hex crypto: `Sm2::sign` / `verify` / `encrypt` / `decrypt` (+ WithId / WithOptions)
-- Removed static hex `Sm4::encrypt` / `decrypt` (+ WithOptions)
-- Removed `Xhsm\Format::*`; use `Sig` × `Wire` in options arrays
-- `Sm2::generateKeyPair()` returns `Sm2KeyPair` handles (hex array API gone)
-- SM2 verify default **LowS** (was permissive)
-- SM4 options default mode **GCM** (was CBC)
+按 [`docs/design-v1.md`](docs/design-v1.md) 破坏性重设计（D1–D5 已定）。
 
-### Added
+### 破坏性
 
-- `Sig` / `Wire` PHP classes; `Key::import('HEX', …)`
-- `Profile::fromArray` schema validation (no env I/O in extension)
-- `Sm4::nonce` alias of `generateIv`
+- 移除静态 hex 加密：`Sm2::sign` / `verify` / `encrypt` / `decrypt`（及 WithId / WithOptions）
+- 移除静态 hex `Sm4::encrypt` / `decrypt`（及 WithOptions）
+- 移除 `Xhsm\Format::*`；options 使用 `Sig` × `Wire`
+- `Sm2::generateKeyPair()` 返回 `Sm2KeyPair` 句柄
+- SM2 验签默认 **LowS**；SM4 options 默认模式 **GCM**
+
+### 新增
+
+- `Sig` / `Wire` PHP 类；`Key::import('HEX', …)`
+- `Profile::fromArray` schema 校验（扩展内不读 env）
+- `Sm4::nonce` 作为 `generateIv` 别名
 - [`docs/migration-v1.md`](docs/migration-v1.md)
 
-### Unchanged
+### 未变
 
-- Hand-rolled SM4-GCM + official KATs (D3)
+- 手写 SM4-GCM + 官方 KAT（D3）
 
-## 0.2.7 — Opaque PHP key handles + binding refactor
+## 0.2.7 — 不透明 PHP 密钥句柄 + 绑定重构
 
-### Added
+### 新增
 
-- `Xhsm\Sm2PrivateKey`, `Sm2PublicKey`, `Sm4Key` opaque handles (`fromHex`, crypto methods on the object)
-- `Sm2::generateKeyPairHandles()` → `Sm2KeyPair` with `getPrivateKey()` / `getPublicKey()`
-- Private handles redact `__toString` / `echo` as `[xhsm: redacted]`
+- `Xhsm\Sm2PrivateKey`、`Sm2PublicKey`、`Sm4Key` 不透明句柄
+- `Sm2::generateKeyPairHandles()` → `Sm2KeyPair`
+- 私钥句柄 `__toString` / `echo` 脱敏为 `[xhsm: redacted]`
 
-### Changed
+### 变更
 
-- PHP extension: `util`, `sm2_bridge`, and shared SM4 paths dedupe hex-era static methods vs handles
-- `xhsm-core` `from_hex`: wipe temporary decode buffers after key material is copied into zeroizing newtypes
+- PHP 扩展：`util`、`sm2_bridge` 与共享 SM4 路径去重
+- `xhsm-core` `from_hex`：密钥拷入 zeroizing newtype 后擦除临时解码缓冲
 
-## 0.2.6 — xhsm-verify entry dedupe
+## 0.2.6 — xhsm-verify 入口去重
 
-### Changed
+### 变更
 
-- `js/xhsm-verify`: `index.js` and `web.js` share `src/node-web-entry.js` (no API change)
+- `js/xhsm-verify`：`index.js` 与 `web.js` 共享 `src/node-web-entry.js`（无 API 变更）
 
-### Unchanged (roadmap)
+### 未变（路线图）
 
-- SM4-GCM remains hand-rolled + KAT-locked; `sm4-gcm` crate engine swap still deferred (`zeroize`/edition toolchain pin)
+- SM4-GCM 仍手写 + KAT 锁定；`sm4-gcm` crate 引擎切换仍延后
 
-## 0.2.5 — PHP options arrays
+## 0.2.5 — PHP options 数组
 
-### Added
+### 新增
 
-- `Sm4::encryptWithOptions` / `decryptWithOptions` — keys `mode`, `aad`, `allowInsecureEcb`
-- `Sm2::signWithOptions` / `verifyWithOptions` — keys `fmt`, `sigPolicy`, `userId`
-- `Sm2::encryptWithOptions` / `decryptWithOptions` — key `mode`
+- `Sm4::encryptWithOptions` / `decryptWithOptions` — 键 `mode`、`aad`、`allowInsecureEcb`
+- `Sm2::signWithOptions` / `verifyWithOptions` — 键 `fmt`、`sigPolicy`、`userId`
+- `Sm2::encryptWithOptions` / `decryptWithOptions` — 键 `mode`
 
-## 0.2.4 — SM3 incremental hasher
+## 0.2.4 — SM3 增量哈希
 
-### Added
+### 新增
 
-- `xhsm_core::sm3::Hasher` incremental SM3
-- PHP `Xhsm\Sm3Hasher` (`update` / `digest`) and `Sm3::hasher()` factory
+- `xhsm_core::sm3::Hasher` 增量 SM3
+- PHP `Xhsm\Sm3Hasher`（`update` / `digest`）与 `Sm3::hasher()` 工厂
 
-## 0.2.3 — SM2 high-s policy
+## 0.2.3 — SM2 high-s 策略
 
-### Added
+### 新增
 
-- `Sm2SigPolicy` (`PERMISSIVE` / `LOW_S`) in `xhsm-core` and PHP `Sm2::SIG_POLICY_*`
-- Optional `$sigPolicy` on `Sm2::sign` / `verify` / `signWithId` / `verifyWithId`
-- Default: **sign** re-rolls until low-s; **verify** stays permissive (0.2 interop)
+- `Sm2SigPolicy`（`PERMISSIVE` / `LOW_S`）
+- `Sm2::sign` / `verify` / `signWithId` / `verifyWithId` 上可选 `$sigPolicy`
+- 默认：**签名** 重试至 low-s；**验签** 保持宽松（0.2 互通）
 
-### Changed
+### 变更
 
-- Threat model + interop: document low-s opt-in for peers that reject high-s malleants
+- threat-model + interop：记录对拒绝 high-s 可塑性签名的 peer 的 low-s 选择
 
-## 0.2.2 — SM4-GCM KAT lock
+## 0.2.2 — SM4-GCM KAT 锁定
 
-### Added
+### 新增
 
-- SM4-GCM known-answer tests: GB/T 36624-2018 appendix C.5 (2 vectors) and RFC 8998 appendix A.1
-- Committed reference vectors in `tests/vectors/sm4_gcm.json`
+- SM4-GCM 已知答案测试：GB/T 36624-2018 附录 C.5（2 向量）与 RFC 8998 附录 A.1
+- 提交参考向量 `tests/vectors/sm4_gcm.json`
 
-### Changed
+### 变更
 
-- Threat model: SM4-GCM marked KAT-locked (hand-rolled engine unchanged; external `sm4-gcm` crate deferred due to `zeroize`/edition toolchain pin)
+- threat-model：SM4-GCM 标为 KAT 锁定
 
-## 0.2.1 — hardening
+## 0.2.1 — 加固
 
-### Added
+### 新增
 
-- PHP class constants: `Sm4::MODE_*`, `Sm2::CIPHER_*` (stubs updated with `@throws`)
-- FFI `catch_unwind` guard on all PHP crypto entry points → `ERR_INTERNAL` (no worker abort)
-- `sm4::zeroize_iv` + HMAC key `Zeroizing` working copy
+- PHP 类常量：`Sm4::MODE_*`、`Sm2::CIPHER_*`
+- 全部 PHP 加密入口 FFI `catch_unwind` → `ERR_INTERNAL`
+- `sm4::zeroize_iv` + HMAC 密钥 `Zeroizing` 工作副本
 
-### Fixed
+### 修复
 
-- SM2 verify: cryptographic reject returns `false` (not `ERR_DECODE`); only unparseable input / bad keys throw
-- Removed misleading `sm4-gcm` cfg fork (GCM always available; feature kept as alias)
-- Pin `zeroize = 1.8.1` for toolchains without edition2024
-- PHP constant names: `Format::DER_BASE64` / `RAW_BASE64` and `Sm2::CIPHER_*` use `#[php(name=…)]` so digits are not mangled to `DER_BASE_64` / `CIPHER_C_1_C_3_C_2`
+- SM2 验签：密码学拒绝返回 `false`（非 `ERR_DECODE`）
+- 移除误导性 `sm4-gcm` cfg 分叉（GCM 始终可用）
+- 钉住 `zeroize = 1.8.1`（无 edition2024 的工具链）
+- PHP 常量名：`Format::DER_BASE64` / `RAW_BASE64` 与 `Sm2::CIPHER_*` 使用 `#[php(name=…)]`
 
-## 0.2.0 — breaking
+## 0.2.0 — 破坏性
 
-### Added
+### 新增
 
-- Cargo workspace: `xhsm-core` (pure Rust) + `xhsm` PHP cdylib
-- Binary-first PHP API; `Xhsm\Format` / `Xhsm\Codec`
-- `Exception::ERR_AUTH` (1007)
-- SM2 C3 integrity check; leading-zero plaintext preservation; key validation
-- Strict unique DER↔RAW (`xhsm_core::asn1`); no usize underflow
-- Zeroizing key newtypes; CBC decrypt error blurring; ECB opt-in
-- `Sm4::generateIv`; `Sm2::signWithId` / `verifyWithId`
-- Rust unit tests; `tests/vectors/` without private keys; `stubs/xhsm.php`
-- `docs/migration-0.2.md`, `docs/interop.md`, `docs/threat-model.md`
-- PR CI: Linux PHP **8.1–8.4** + `cargo test`/`fmt`/`clippy` (`.github/workflows/pr.yml`)
-- Thin `examples/{plain-php,laravel,symfony,yii,hyperf,webman,thinkphp}`
+- Cargo 工作区：`xhsm-core`（纯 Rust）+ `xhsm` PHP cdylib
+- Binary 优先 PHP API；`Xhsm\Format` / `Xhsm\Codec`
+- `Exception::ERR_AUTH`（1007）
+- SM2 C3 完整性检查；前导零明文保留；密钥校验
+- 严格唯一 DER↔RAW（`xhsm_core::asn1`）
+- Zeroizing 密钥 newtype；CBC 解密错误模糊；ECB 显式 opt-in
+- `Sm4::generateIv`；`Sm2::signWithId` / `verifyWithId`
+- Rust 单测；`tests/vectors/` 不含私钥；`stubs/xhsm.php`
+- `docs/migration-0.2.md`、`docs/interop.md`、`docs/threat-model.md`
+- PR CI：Linux PHP **8.1–8.4** + `cargo test`/`fmt`/`clippy`
+- 薄 `examples/{plain-php,laravel,symfony,yii,hyperf,webman,thinkphp}`
 
-### Removed
+### 移除
 
-- `Xhsm\Signature` and runtime registry
+- `Xhsm\Signature` 与运行时注册表
 - `Xhsm\Scenario\*`
-- Default `Xhsm\Sm9` (feature `sm9` remains off)
-- Committed `modules/*.so`
-- Private keys from JS verify vectors
-- Composer package tree `php/` (`xhsm/thinkphp` Wrappers/Facade) — replaced by `examples/thinkphp/`
-- Live `.trae/specs` (archived under `docs/archive/trae/`)
+- 默认 `Xhsm\Sm9`（feature `sm9` 仍关）
+- 已提交的 `modules/*.so`
+- JS 验签向量中的私钥
+- Composer 包树 `php/` — 由 `examples/thinkphp/` 替代
+- 活动 `.trae/specs`（归档于 `docs/archive/trae/`）
 
-### Changed
+### 变更
 
-- Version single-sourced from Cargo (`xhsm_version()` → `0.2.0`)
-- SM2 engine path uses libsm ECC + corrected PKE (replaces panicking smcrypto decrypt)
-- PHP floor **8.1**; CI matrix 8.1–8.4 on PR
-- JS `xhsm-verify` README aligned to positional API; strict base64/hex codec
+- 版本由 Cargo 单一来源（`xhsm_version()` → `0.2.0`）
+- SM2 引擎路径使用 libsm ECC + 修正后的 PKE
+- PHP 最低 **8.1**；CI 矩阵 8.1–8.4
+- JS `xhsm-verify` README 对齐位置参数 API；严格 base64/hex codec

@@ -7,11 +7,11 @@
 //! | Feature | Default | Role |
 //! |---------|---------|------|
 //! | `engine-libsm` | **on** | SM2 free functions + [`DefaultSm2Engine`] (libsm ECC) |
-//! | `engine-rustcrypto` | **off** | [`RustCryptoSm2Engine`] — inject via [`Sm2Engine`] |
+//! | `engine-rustcrypto` | **off** | [`RustCryptoSm2Engine`]; with `--no-default-features` becomes free-fn default |
 //!
 //! SM3 / SM4 already use RustCrypto crates (`sm3` / `sm4` / `cbc` / `ctr` / …)
-//! and are not feature-switched. Enabling `engine-rustcrypto` does **not** change
-//! Binary / Wire / SigPolicy contracts or PHP defaults.
+//! and are not feature-switched. Enabling `engine-rustcrypto` alongside the
+//! default does **not** change PHP Binary / Wire / SigPolicy contracts.
 
 mod opts;
 mod sm2;
@@ -35,12 +35,19 @@ pub use rustcrypto::RustCryptoSm2Engine;
 #[cfg(feature = "sm9")]
 pub use sm9::{DefaultSm9Engine, Sm9Engine};
 
-#[cfg(all(test, feature = "engine-rustcrypto"))]
+#[cfg(all(test, feature = "engine-rustcrypto", feature = "engine-libsm"))]
 mod cross_backend_tests;
 
 /// Name of the SM2 backend used by free functions / [`DefaultSm2Engine`].
 pub fn default_sm2_backend() -> &'static str {
-    "libsm"
+    #[cfg(feature = "engine-libsm")]
+    {
+        "libsm"
+    }
+    #[cfg(all(not(feature = "engine-libsm"), feature = "engine-rustcrypto"))]
+    {
+        "rustcrypto"
+    }
 }
 
 /// Whether the optional RustCrypto SM2 engine is compiled in.

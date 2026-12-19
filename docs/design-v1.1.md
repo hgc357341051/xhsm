@@ -1,6 +1,6 @@
 # xhsm design v1.1 — deeper redesign after 1.0.0
 
-> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14) + **1.3.1** (R16 SM9) + **1.3.2** (deep-dig) + **1.3.3** (GCM stream / batch / ergonomics) + **1.4.0** (opts-first SM2 / PKE caps / Engine bridge) + **1.5.0** (shared wire / SM4 caps / Engine bridges) + **1.6.0** (Engine opts / Format hard-remove / SM4 AAD·stream caps).  
+> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14) + **1.3.1** (R16 SM9) + **1.3.2** (deep-dig) + **1.3.3** (GCM stream / batch / ergonomics) + **1.4.0** (opts-first SM2 / PKE caps / Engine bridge) + **1.5.0** (shared wire / SM4 caps / Engine bridges) + **1.6.0** (Engine opts / Format hard-remove / SM4 AAD·stream caps) + **1.7.0** (options unknown-key / libsm compile-out / MAX_BATCH / Codec Base64URL).  
 > **Baseline:** PHP **1.0.0** on `main` (PR #12) implements design-v1 D1–D5 / Phase C.  
 > **Constraints:** Binary-first; no Scenario revival; no fake anti-RE; opaque keys; KATs stay green.
 
@@ -57,7 +57,7 @@ Still refuse: Scenario, Packagist framework SDKs, string obfuscation “anti-RE�
 | R11 | JS: Sig×Wire + Base64Url/Binary + LowS; CI runs tests | Soft | **Done in 1.2.0** (legacy format kept) |
 | R12 | `examples/_shared`; stop per-call hex import in helpers | Docs | **Done in 1.2.0** |
 | R13 | Extract `kat/`; unify dual SM3 digesters | None | **Done in 1.2.0** |
-| R14 | Real backend features (`engine-libsm` / rustcrypto) | Feature | **Done in 1.3.0** (`engine-libsm` default; `engine-rustcrypto` off) |
+| R14 | Real backend features (`engine-libsm` / rustcrypto) | Feature | **Done in 1.3.0**; **libsm compile-out in 1.7.0** (`--no-default-features --features engine-rustcrypto`) |
 | R15 | Remove or quarantine `docs/archive/trae` | Docs | **Done in 1.2.0** (quarantine) |
 | R16 | SM9 in-memory only, default off | Feature | **Done in 1.3.1** (libsmx; Cargo `sm9`) |
 | — | Scenario / fake anti-RE / official Packagist SDKs | — | **Permanent no** |
@@ -116,3 +116,4 @@ Full table lands in CHANGELOG / a short `migration-v1.1` note with the impl PR.
 - **1.4.0:** option bags live in `sm2` (engine re-exports); free functions are opts-first; PHP bridge calls `DefaultSm2Engine`; PKE/SM9 size caps (1 MiB).
 - **1.5.0:** shared `sm2::wire` for libsm + RustCrypto; SM4 one-shot 16 MiB cap; PHP SM3/SM4/SM9 via `Default*Engine`; `Format` soft-deprecated; batch shorts encoding-only.
 - **1.6.0:** `Sm2Engine` encoding-only shorts + `decrypt_with_opts(Sm2EncryptOpts)`; `Format` hard-removed; SM4 AAD 16 MiB + stream 256 MiB; no `sm4-gcm` feature.
+- **1.7.0:** PHP options unknown-key reject; R14 libsm compile-out (`--no-default-features --features engine-rustcrypto`); `MAX_BATCH` 10_000; `Codec` Base64URL; HEX stream / bare `Sm3Hasher` deprecated.

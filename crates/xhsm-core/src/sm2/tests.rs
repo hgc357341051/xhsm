@@ -339,6 +339,9 @@ fn sign_verify_many_matches_oneshot() {
     let kp = generate_keypair().unwrap();
     let msgs: [&[u8]; 3] = [b"a", b"bb", b"ccc"];
     let sigs = sign_many(&kp.private_key, &msgs, SigEncoding::Der).unwrap();
+    // MAX_BATCH DoS gate (1.7.0)
+    let too_many: Vec<&[u8]> = vec![b"x"; super::MAX_BATCH + 1];
+    assert!(sign_many(&kp.private_key, &too_many, SigEncoding::Der).is_err());
     assert_eq!(sigs.len(), 3);
     for (m, s) in msgs.iter().zip(sigs.iter()) {
         assert!(verify(&kp.public_key, m, s, SigEncoding::Der).unwrap());

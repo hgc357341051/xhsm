@@ -3,6 +3,8 @@
 //! Known keys that are present must have the correct PHP type — wrong types
 //! (e.g. `mode => 1`, `allowInsecureEcb => 1`, non-UTF-8 mode strings) are
 //! rejected with `InvalidParam` instead of silently falling back to defaults.
+//! **Unknown keys are rejected** (parity with Profile) so typos cannot silently
+//! leave LowS / GCM / Hex defaults in place.
 //! AAD is read as raw zend bytes (binary-safe), not UTF-8 `str()`.
 
 use ext_php_rs::types::array::ArrayKey;
@@ -19,7 +21,10 @@ pub struct Sm4CryptoOptions {
     pub wire: WireEncoding,
 }
 
+const SM4_KEYS: &[&str] = &["mode", "aad", "allowInsecureEcb", "wire"];
+
 pub fn parse_sm4_options(ht: &ZendHashTable) -> Result<Sm4CryptoOptions> {
+    reject_unknown_keys(ht, SM4_KEYS)?;
     let mode = match require_string(ht, "mode")? {
         Some(s) => Sm4Mode::parse(&s)?,
         None => Sm4Mode::Gcm,
@@ -50,7 +55,20 @@ pub struct Sm2SignOptions {
     pub user_id: Option<String>,
 }
 
+const SM2_SIGN_KEYS: &[&str] = &[
+    "sig",
+    "wire",
+    "policy",
+    "sigPolicy",
+    "userId",
+    "user_id",
+    // Rejected explicitly in parse_sig_wire with a migration message:
+    "fmt",
+    "format",
+];
+
 pub fn parse_sm2_sign_options(ht: &ZendHashTable) -> Result<Sm2SignOptions> {
+    reject_unknown_keys(ht, SM2_SIGN_KEYS)?;
     let sig_wire = parse_sig_wire(ht)?;
     let sig_policy = match require_string(ht, "policy")?.or(require_string(ht, "sigPolicy")?) {
         Some(s) => Sm2SigPolicy::parse(&s)?,
@@ -71,6 +89,7 @@ pub struct Sm2VerifyOptions {
 }
 
 pub fn parse_sm2_verify_options(ht: &ZendHashTable) -> Result<Sm2VerifyOptions> {
+    reject_unknown_keys(ht, SM2_SIGN_KEYS)?;
     let sig_wire = parse_sig_wire(ht)?;
     let sig_policy = match require_string(ht, "policy")?.or(require_string(ht, "sigPolicy")?) {
         Some(s) => Sm2SigPolicy::parse(&s)?,
@@ -92,7 +111,10 @@ pub struct Sm2CipherOptions {
     pub c1_prefix: bool,
 }
 
+const SM2_CIPHER_KEYS: &[&str] = &["mode", "wire", "c1Prefix", "c1_prefix"];
+
 pub fn parse_sm2_cipher_options(ht: &ZendHashTable) -> Result<Sm2CipherOptions> {
+    reject_unknown_keys(ht, SM2_CIPHER_KEYS)?;
     let mode = match require_string(ht, "mode")? {
         Some(s) => Sm2CipherMode::parse(&s)?,
         None => Sm2CipherMode::C1C3C2,
@@ -126,11 +148,44 @@ fn parse_sig_wire(ht: &ZendHashTable) -> Result<SigWire> {
     Ok(SigWire::from_parts(sig, wire))
 }
 
+/// SM9 options currently only accept `wire` (plus reject unknowns).
+const SM9_WIRE_KEYS: &[&str] = &["wire"];
+
 pub fn parse_wire_opt(ht: &ZendHashTable) -> Result<WireEncoding> {
+    // Callers that only need wire (SM9) should reject unknowns via reject_unknown_keys first.
+    // Combined SM2/SM4 parsers call reject themselves; this helper just reads `wire`.
     match require_string(ht, "wire")? {
         Some(s) => WireEncoding::parse(&s),
         None => Ok(WireEncoding::Hex),
     }
+}
+
+/// Parse SM9-style options: only `wire` is accepted.
+pub fn parse_sm9_wire_options(ht: &ZendHashTable) -> Result<WireEncoding> {
+    reject_unknown_keys(ht, SM9_WIRE_KEYS)?;
+    parse_wire_opt(ht)
+}
+
+/// Reject string keys not in the allow-list (Profile parity).
+fn reject_unknown_keys(ht: &ZendHashTable, allowed: &[&str]) -> Result<()> {
+    for (k, _) in ht.iter() {
+        let key = match k {
+            ArrayKey::String(s) => s.to_string(),
+            ArrayKey::Str(s) => s.to_string(),
+            ArrayKey::ZendString(zs) => match zs.as_str() {
+                Ok(s) => s.to_string(),
+                Err(_) => {
+                    return Err(Error::invalid_param("options key must be a UTF-8 string"));
+                }
+            },
+            ArrayKey::Long(_) => continue,
+        };
+        if !allowed.iter().any(|a| *a == key) {
+            let _ = key;
+            return Err(Error::invalid_param("options contains unknown key"));
+        }
+    }
+    Ok(())
 }
 
 /// Present key must be a UTF-8 PHP string; absent → `None`.

@@ -19,6 +19,8 @@ pub const MAX_PLAINTEXT: usize = 1 << 20; // 1 MiB
 pub const MAX_CIPHERTEXT: usize = MAX_PLAINTEXT + MIN_CIPHER_LEN + 128;
 
 /// Arrange C1/C3/C2 into the wire mode (including ASN.1 SEQUENCE).
+/// Used by the libsm PKE free-function path (`engine-libsm`).
+#[cfg(feature = "engine-libsm")]
 pub(crate) fn arrange_cipher(
     mode: Sm2CipherMode,
     c1: &[u8],
@@ -45,6 +47,8 @@ pub(crate) fn arrange_cipher(
 }
 
 /// Split fixed-C1 wire into `(c1, c3, c2)`. ASN.1 must use [`asn1_to_c1c3c2`].
+/// Used by the libsm PKE free-function path (`engine-libsm`).
+#[cfg(feature = "engine-libsm")]
 pub(crate) fn split_cipher(
     ciphertext: &[u8],
     mode: Sm2CipherMode,

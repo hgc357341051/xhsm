@@ -1,9 +1,10 @@
-# Migrating 1.0 / 1.1 → 1.2.x / 1.3.x / 1.4.x / 1.5.x / 1.6.0
+# Migrating 1.0 / 1.1 → 1.2.x / 1.3.x / 1.4.x / 1.5.x / 1.6.x / 1.7.0
 
 Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and mixed-format reject.
 **1.4.0** breaks Rust combinatorial SM2 free fns (`sign_with_id_and_policy`, …); PHP options arrays unchanged.
 **1.5.0** breaks Rust batch short signatures / removes `decrypt_auto` / soft-deprecates `Format`; PHP options arrays unchanged.
 **1.6.0** breaks Rust `Sm2Engine` / removes `Format`; PHP/JS reject legacy `fmt`/`format` (use `sig`+`wire`).
+**1.7.0** soft-breaks PHP crypto options (unknown keys reject); Rust can compile out libsm via `--no-default-features --features engine-rustcrypto`.
 
 | Topic | Change |
 |-------|--------|
@@ -13,19 +14,30 @@ Defaults stay Hex / GCM / LowS. Additive except Profile unknown-key reject and m
 | Prod HEX=0 | Prefer env `key_encoding=BASE64` (Base64 of raw key bytes) or file BINARY; one-shot migrate while HEX still allowed |
 | Zend scrub | Optional `xhsm.scrub_zend_strings=1` — experimental; often no-op under COW; BASE64→decode can yield a unique buffer scrub can wipe |
 | Profile | Unknown keys / wrong-typed values throw; `kind` accepted as alias of `alg`; **no** legacy `format`/`fmt` (≥1.6.0); optional `key_encoding`, PKE `c1Prefix` |
-| Options | Wrong-typed present keys rejected (≥ 1.2.5); `sig`+`wire` only (≥1.6.0); `user_id` ≡ `userId`; AAD binary-safe; PKE `c1Prefix` |
+| Options | Wrong-typed **and unknown** keys rejected (≥1.2.5 type / ≥1.7.0 unknown); `sig`+`wire` only (≥1.6.0); `user_id` ≡ `userId`; AAD binary-safe; PKE `c1Prefix` |
 | Decrypt | Core + PHP blur wire/IV/malformed/auth → `Auth` / `ERR_AUTH`; PKE accepts optional leading `04` C1 |
 | Public key | Off-curve / malformed points rejected at **import** (≥ 1.2.4) |
 | HMAC | Prefer `Sm3::hmacVerify` (constant-time) over string `==` |
 | JS | `{ sig, wire }` only (defaults DER×HEX); **LowS** + `LOW-S`; unknown policy throws; peer `sm-crypto` ^0.5 |
 | Examples | `_shared` / FastAdmin / Symfony support HEX\|BASE64\|BINARY bootstrap |
 | Backends (1.3) | Cargo `engine-libsm` **default on**; `engine-rustcrypto` **default off** (Rust `Sm2Engine` only). PHP Binary/Wire unchanged |
-| Version | `xhsm_version()` → `1.6.0` |
+| Version | `xhsm_version()` → `1.7.0` |
 | SM9 (1.3.1+) | Still **off** unless `--features sm9`. Opaque in-memory handles (libsmx); no 0.1 tempfile PEM. Profile `sm9_sign` / `sm9_enc` only when feature on. Decrypt ErrorKind blurred (≥1.3.2). |
 | 1.3.3 expand | `Sm4Gcm` encrypt stream; `signMany` / `verifyMany`; Profile `alg()`/`get()`; `_shared` SM4/PKE; JS `verifyMany` + Sig×Wire matrix vector |
 | 1.4.0 reshape | Rust: prefer `sm2::sign_with_opts` / `verify_with_opts` (and `*_many_with_opts`); `decrypt` routes Asn1; PKE/SM9 `MAX_PLAINTEXT` = 1 MiB. PHP: same options API; bridge uses `DefaultSm2Engine` |
 | 1.5.0 reshape | Shared `sm2::wire`; SM4 one-shot 16 MiB; PHP SM3/SM4/SM9 → Engine; `sign_many`/`verify_many` encoding-only; `decrypt_auto` removed; `Format` deprecated |
 | 1.6.0 reshape | `Sm2Engine` encoding-only shorts; `decrypt_with_opts(opts)`; `Format` hard-removed; SM4 AAD 16 MiB + stream 256 MiB; no `sm4-gcm` feature |
+| 1.7.0 reshape | PHP options unknown-key reject; R14 libsm compile-out; `MAX_BATCH` 10_000; `Codec` Base64URL; HEX stream / bare `Sm3Hasher` deprecated |
+
+### Rust / PHP 1.6 → 1.7
+
+| 1.6 | 1.7 |
+|-----|-----|
+| PHP options silently ignore unknown keys | reject unknown keys (`ERR_INVALID_PARAM`) |
+| `engine-libsm` empty marker; libsm always linked | `engine-libsm = ["dep:libsm"]`; RC-only build without libsm |
+| `sign_many` / `verify_many` uncapped | `MAX_BATCH` = 10_000 |
+| `Codec` hex + standard base64 only | + `base64UrlEncode` / `base64UrlDecode` |
+| HEX `Sm4::ctrStream` / `Sm4Ctr::fromHex` / bare `Sm3Hasher` | `E_USER_DEPRECATED` — prefer `Sm4Key::ctrStream` / `Sm3::hasher()` |
 
 ### Rust 1.3 → 1.4
 

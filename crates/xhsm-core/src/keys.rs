@@ -3,7 +3,6 @@
 //! Manual [`Zeroize`] / [`ZeroizeOnDrop`] (no `zeroize` derive — keeps MSRV for
 //! toolchains without edition2024).
 
-use libsm::sm2::signature::SigCtx;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::codec;
@@ -109,9 +108,7 @@ impl Sm2PublicKey {
             _ => return Err(Error::invalid_key("SM2 public key must be 64 or 65 bytes")),
         };
         // Fail-fast: reject off-curve / malformed points at import (not only at first use).
-        let ctx = SigCtx::new();
-        ctx.load_pubkey(candidate.as_uncompressed())
-            .map_err(|_| Error::invalid_key("invalid SM2 public key"))?;
+        assert_on_curve(candidate.as_uncompressed())?;
         Ok(candidate)
     }
 
@@ -141,6 +138,26 @@ impl Sm2PublicKey {
 
     pub fn to_hex(&self) -> String {
         codec::hex_encode(&self.0)
+    }
+}
+
+/// On-curve check without forcing a single ECC stack.
+/// Prefer libsm when `engine-libsm` is on; otherwise RustCrypto SEC1 parse.
+fn assert_on_curve(uncompressed: &[u8]) -> Result<()> {
+    #[cfg(feature = "engine-libsm")]
+    {
+        use libsm::sm2::signature::SigCtx;
+        let ctx = SigCtx::new();
+        ctx.load_pubkey(uncompressed)
+            .map_err(|_| Error::invalid_key("invalid SM2 public key"))?;
+        Ok(())
+    }
+    #[cfg(all(feature = "engine-rustcrypto", not(feature = "engine-libsm")))]
+    {
+        use sm2_rc::PublicKey as RcPublicKey;
+        RcPublicKey::from_sec1_bytes(uncompressed)
+            .map_err(|_| Error::invalid_key("invalid SM2 public key"))?;
+        Ok(())
     }
 }
 

@@ -1,7 +1,7 @@
 <?php
 
 /**
- * IDE stubs for xhsm 1.6.0 (key-centric, Binary-first).
+ * IDE stubs for xhsm 1.7.0 (key-centric, Binary-first).
  * Not loaded at runtime — the Rust extension provides these symbols.
  *
  * Conventions:
@@ -9,9 +9,10 @@
  * - Import keys via Sm2PrivateKey::import / Sm4Key::import; prefer Encoding::BINARY.
  * - Ciphertext / signatures / digests use Wire encoding (default Hex).
  * - Decrypt returns binary plaintext; decrypt errors blur to ERR_AUTH (incl. bad wire / IV).
- * - Options: wrong-typed present keys → ERR_INVALID_PARAM (no silent defaults).
+ * - Options: wrong-typed present keys OR unknown keys → ERR_INVALID_PARAM (Profile parity).
  * - php.ini: xhsm.allow_hex_keys (default 1 for compat; prod should set 0), xhsm.scrub_zend_strings (default 0, experimental).
  * - Prod: allow_hex_keys=0 + Base64/file BINARY bootstrap (see docs/migration-v1.1.md).
+ * - Prefer Sm4Key::ctrStream / Sm3::hasher(); HEX Sm4::ctrStream / Sm4Ctr::fromHex / Sm3Hasher::__construct are deprecated.
  * - SM9 classes exist only when the extension is built with Cargo feature `sm9` (default off).
  */
 
@@ -60,6 +61,10 @@ namespace Xhsm {
         public static function base64Encode(string $data): string {}
         /** @return string binary */
         public static function base64Decode(string $data): string {}
+        /** Base64URL encode (no padding); matches Wire::BASE64_URL. */
+        public static function base64UrlEncode(string $data): string {}
+        /** @return string binary; padding optional */
+        public static function base64UrlDecode(string $data): string {}
     }
 
     class Sm2

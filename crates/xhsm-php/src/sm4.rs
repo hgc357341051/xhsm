@@ -43,12 +43,17 @@ impl Sm4 {
 
     /// Create an incremental SM4-CTR cipher (encrypt ≡ decrypt).
     ///
-    /// **Deprecated path:** prefer `Sm4Key::ctrStream` (opaque key). Hex key path
+    /// **Deprecated:** prefer `Sm4Key::ctrStream` (opaque key). Hex key path
     /// respects `xhsm.allow_hex_keys` and remains for bootstrap only.
     #[php(name = "ctrStream")]
     pub fn ctr_stream(key_hex: String, iv_hex: String) -> Result<Sm4Ctr, PhpException> {
+        // Deprecation emitted inside Sm4Ctr::fromHex.
         Sm4Ctr::from_hex(key_hex, iv_hex)
     }
+}
+
+fn emit_hex_stream_deprecated(msg: &str) {
+    ext_php_rs::error::php_error(&ext_php_rs::flags::ErrorType::UserDeprecated, msg);
 }
 
 impl Sm4 {
@@ -137,8 +142,13 @@ pub struct Sm4Ctr {
 #[php_impl]
 impl Sm4Ctr {
     /// Build from hex key + hex IV (16 bytes).
+    ///
+    /// **Deprecated:** prefer `Sm4Key::ctrStream` with opaque key material.
     #[php(name = "fromHex")]
     pub fn from_hex(key_hex: String, iv_hex: String) -> Result<Self, PhpException> {
+        emit_hex_stream_deprecated(
+            "Xhsm\\Sm4Ctr::fromHex / Sm4::ctrStream(hex) is deprecated; prefer Sm4Key::ctrStream",
+        );
         guard(|| {
             ini::require_hex_allowed()?;
             let key = sm4_key_hex(&key_hex)?;
