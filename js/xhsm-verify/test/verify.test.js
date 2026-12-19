@@ -198,13 +198,9 @@ console.log('--- defaults / TypedArray msg / BASE64URL+BINARY ---')
   }
   check('empty userId throws', emptyUidThrew, true)
 
-  let b64urlBinThrew = false
-  try {
-    verifySignature(data, derBin, PK, { sig: 'DER', wire: 'BASE64URL' })
-  } catch (_) {
-    b64urlBinThrew = true
-  }
-  check('BASE64URL non-string throws', b64urlBinThrew, true)
+  // Bad wire shape → false (parity with PHP; no Decode oracle)
+  const b64urlBinOk = verifySignature(data, derBin, PK, { sig: 'DER', wire: 'BASE64URL' })
+  check('BASE64URL non-string → false', b64urlBinOk, false)
 }
 
 // ---------- 9. DER trailing garbage rejected under LowS ----------

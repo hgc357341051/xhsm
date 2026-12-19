@@ -4,7 +4,7 @@ use ext_php_rs::exception::PhpException;
 use ext_php_rs::types::ZendHashTable;
 use xhsm_core::engine::{DefaultSm2Engine, Sm2EncryptOpts, Sm2Engine, Sm2SignOpts};
 use xhsm_core::error::Error;
-use xhsm_core::format::{SigWire, Sm2CipherMode, WireEncoding};
+use xhsm_core::format::{SigWire, Sm2CipherMode, DEFAULT_CIPHER_WIRE};
 use xhsm_core::keys::{Sm2PrivateKey, Sm2PublicKey};
 use xhsm_core::sm2;
 
@@ -84,7 +84,10 @@ pub fn verify_with_pk(
 ) -> Result<bool, PhpException> {
     guard(|| {
         let parsed = parse_verify_opts(options)?;
-        let sig = decode_wire(signature.as_slice(), parsed.sig_wire.wire).map_err(map_err)?;
+        // Bad wire → false (no ERR_DECODE oracle vs crypto fail); matches hmacVerify.
+        let Ok(sig) = decode_wire(signature.as_slice(), parsed.sig_wire.wire) else {
+            return Ok(false);
+        };
         let opts = verify_opts_from(&parsed);
         ENGINE
             .verify_with_opts(pk, data.as_slice(), &sig, opts)
@@ -123,17 +126,25 @@ pub fn verify_many_with_pk(
         }
         let parsed = parse_verify_opts(options)?;
         let wire = parsed.sig_wire.wire;
-        let mut decoded: Vec<Vec<u8>> = Vec::with_capacity(signatures.len());
+        let mut decoded: Vec<Option<Vec<u8>>> = Vec::with_capacity(signatures.len());
         for sig in &signatures {
-            decoded.push(decode_wire(sig.as_slice(), wire).map_err(map_err)?);
+            // Per-item soft-fail on bad wire (no batch-wide Decode oracle).
+            decoded.push(decode_wire(sig.as_slice(), wire).ok());
         }
-        let items: Vec<(&[u8], &[u8])> = messages
-            .iter()
-            .zip(decoded.iter())
-            .map(|(m, s)| (m.as_slice(), s.as_slice()))
-            .collect();
         let opts = verify_opts_from(&parsed);
-        ENGINE.verify_many(pk, &items, opts).map_err(map_err)
+        let mut out = Vec::with_capacity(messages.len());
+        for (msg, sig_opt) in messages.iter().zip(decoded.iter()) {
+            match sig_opt {
+                None => out.push(false),
+                Some(sig) => {
+                    let ok = ENGINE
+                        .verify_with_opts(pk, msg.as_slice(), sig, opts)
+                        .map_err(map_err)?;
+                    out.push(ok);
+                }
+            }
+        }
+        Ok(out)
     })
 }
 
@@ -185,7 +196,7 @@ fn parse_cipher_opts(options: Option<&ZendHashTable>) -> Result<Sm2CipherOptions
     match options {
         None => Ok(Sm2CipherOptions {
             mode: Sm2CipherMode::C1C3C2,
-            wire: WireEncoding::Hex,
+            wire: DEFAULT_CIPHER_WIRE,
             c1_prefix: false,
         }),
         Some(ht) => {

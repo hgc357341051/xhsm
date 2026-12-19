@@ -21,17 +21,6 @@ impl Sm3Hasher {
 
 #[php_impl]
 impl Sm3Hasher {
-    /// Prefer `Xhsm\Sm3::hasher()` (Engine path). Direct construction remains for
-    /// simple scripts but emits `E_USER_DEPRECATED`.
-    #[php(constructor)]
-    pub fn new() -> Self {
-        ext_php_rs::error::php_error(
-            &ext_php_rs::flags::ErrorType::UserDeprecated,
-            "Xhsm\\Sm3Hasher::__construct is deprecated; prefer Sm3::hasher()",
-        );
-        Self::from_core(CoreHasher::new())
-    }
-
     /// Append binary `$data` to the running SM3 digest.
     pub fn update(&mut self, data: PhpBytes) -> Result<(), PhpException> {
         guard(|| {
@@ -53,6 +42,19 @@ impl Sm3Hasher {
                 ))
             })?;
             h.finalize_hex().map_err(map_err)
+        })
+    }
+
+    /// Finish hashing and return raw 32-byte digest.
+    #[php(name = "digestBinary")]
+    pub fn digest_binary(&mut self) -> Result<PhpBytes, PhpException> {
+        guard(|| {
+            let h = self.inner.take().ok_or_else(|| {
+                map_err(xhsm_core::Error::invalid_param(
+                    "SM3 hasher already finalized",
+                ))
+            })?;
+            Ok(PhpBytes(h.finalize().map_err(map_err)?.to_vec()))
         })
     }
 }

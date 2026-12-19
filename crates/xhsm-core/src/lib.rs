@@ -1,4 +1,4 @@
-//! Pure Rust SM2 / SM3 / SM4 primitives for xhsm 1.8.
+//! Pure Rust SM2 / SM3 / SM4 primitives for xhsm 1.9.
 //!
 //! No PHP / `ext-php-rs` dependency. Binary-first: APIs take and return bytes;
 //! hex/base64/base64url live in [`codec`]. SM9 is feature-gated and disabled by default.
@@ -39,7 +39,9 @@ pub mod sm9;
 mod kat;
 
 pub use error::{Error, ErrorKind, Result};
-pub use format::{SigEncoding, SigWire, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding};
+pub use format::{
+    SigEncoding, SigWire, Sm2CipherMode, Sm2SigPolicy, Sm4Mode, WireEncoding, DEFAULT_CIPHER_WIRE,
+};
 pub use keys::{Sm2PrivateKey, Sm2PublicKey, Sm4Key};
 pub use profile::{validate as validate_profile, Profile, ProfileValue};
 pub use sm2::{Sm2EncryptOpts, Sm2SignOpts};

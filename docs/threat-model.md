@@ -1,6 +1,6 @@
 # Threat model (short)
 
-## In scope (1.3.0+ / 1.8.0)
+## In scope (1.3.0+ / 1.9.0)
 
 - Integrity of SM2-PKE via C3 check (`ERR_AUTH` on tamper)
 - No padding-oracle detail on CBC/ECB decrypt failures (blurred message)
@@ -10,9 +10,10 @@
 - SM9 **Cargo feature off by default**; when enabled, keys are **in-memory only** (libsmx; no tempfile PEM; errors via `Result`, not panic-as-API)
 - Keys zeroized in Rust newtypes; PKE KDF / shared-secret coords / candidate plaintext wiped on fail paths; never echo keys in tests/logs
 - PHP FFI panic boundary: Rust panics on crypto entry points map to `ERR_INTERNAL` (do not abort the worker)
-- Opaque `Sm2PrivateKey` / `Sm4Key` are the only crypto entry points; prefer `export(Encoding::BINARY)`; HEX/`toHex` are explicit boundary calls; serialize/`__debugInfo` redact or deny
-- **`xhsm.allow_hex_keys` default `0`** (≥1.8.0) — HEX import/export/`toHex`/`fromHex` denied unless php.ini SYSTEM sets `1`; bootstrap via BINARY file or Base64→BINARY
-- SM4 IV/nonce is **raw binary** at PHP boundary (≥1.8.0); ciphertext still honors `wire`
+- Opaque `Sm2PrivateKey` / `Sm4Key` are the only crypto entry points; prefer `export(BINARY|BASE64)`; HEX only via gated `import`/`export`; serialize/`__debugInfo` redact or deny
+- **`xhsm.allow_hex_keys` default `0`** (≥1.8.0) — HEX import/export denied unless php.ini SYSTEM sets `1`; bootstrap via BINARY file or `Encoding::BASE64`
+- SM4 IV/nonce is **raw binary** (≥1.8.0); ciphertext default **`Wire::BINARY`**（≥1.9）；signatures default DER×HEX
+- Verify bad wire → `false`（≥1.9；无 signature-format Decode 预言机）
 - SM2 public keys validated **on-curve at import** (off-curve rejected as `InvalidKey`)
 - SM2 verify: invalid signature → `false`; unparseable wire encoding → `ERR_DECODE` (verify path; decrypt blurs)
 - SM2 sign **and** verify default **low-s** (PHP + `xhsm-verify`); LowS gate runs **after** ECC verify (no fast high-s timing skip; ≥1.8.0); pass `PERMISSIVE` only for legacy high-s peers; unknown JS policy **throws**
@@ -34,6 +35,6 @@
 - Windows builds may need nightly (`abi_vectorcall`); see `.cargo/config.toml`
 - Zend-string key material may linger in the PHP allocator until overwritten — application must not log keys; do not cache handles keyed by hex material; prefer env-name caches / BINARY import
 - Experimental `xhsm.scrub_zend_strings=1` best-effort wipes **unique non-interned** strings after key copy; COW / shared / interned buffers are **not** wiped (often no-op under normal call ABI / `getenv`); Base64-decode temp buffers are more likely scrubbable
-- `export`/`toHex` re-inject secrets onto the PHP heap by design (explicit boundary); BINARY reduces printable hex residency vs HEX; `toHex()` emits `E_USER_DEPRECATED`
+- `export` re-injects secrets onto the PHP heap by design (explicit boundary); BINARY/BASE64 preferred；`fromHex`/`toHex` removed in 1.9.0
 - SM4-CTR has no integrity (use GCM for authenticated encryption)
 - Dual-try GmSSL C1 may take a second decrypt attempt when CT starts with `0x04` (timing not claimed constant)

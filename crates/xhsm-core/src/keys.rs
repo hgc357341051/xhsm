@@ -194,6 +194,15 @@ impl Sm4Key {
         Ok(Self(Zeroizing::new(arr)))
     }
 
+    /// Cryptographically random 16-byte SM4 key (`getrandom`).
+    pub fn generate() -> Result<Self> {
+        let mut buf = [0u8; 16];
+        getrandom::getrandom(&mut buf).map_err(|_| Error::internal("SM4 key generation failed"))?;
+        let out = Self::from_bytes(&buf);
+        buf.zeroize();
+        out
+    }
+
     pub fn from_hex(hex_str: &str) -> Result<Self> {
         let mut bytes = codec::hex_decode(hex_str)?;
         let out = Self::from_bytes(&bytes);

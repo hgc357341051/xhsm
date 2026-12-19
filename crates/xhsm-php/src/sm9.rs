@@ -5,7 +5,7 @@ use ext_php_rs::prelude::*;
 use ext_php_rs::types::ZendHashTable;
 use xhsm_core::engine::{DefaultSm9Engine, Sm9Engine};
 use xhsm_core::error::Error;
-use xhsm_core::format::WireEncoding;
+use xhsm_core::format::{WireEncoding, DEFAULT_CIPHER_WIRE};
 use xhsm_core::sm9::{
     Sm9EncMasterPublicKey, Sm9MasterPrivateKey, Sm9SignMasterPublicKey, Sm9UserEncPrivateKey,
     Sm9UserSignPrivateKey,
@@ -22,9 +22,11 @@ use crate::util::{decode_wire, encode_wire};
 const ENGINE: DefaultSm9Engine = DefaultSm9Engine;
 const REDACTED: &str = "[xhsm: redacted]";
 
+const ENC_HINT: &str = "unsupported key encoding (use Encoding::HEX, BINARY, or BASE64)";
+
 fn export_denied() -> PhpException {
     map_err(Error::unsupported(
-        "key serialization is denied; use export('HEX') or export('BINARY') explicitly",
+        "key serialization is denied; use export('BINARY'), export('BASE64'), or export('HEX') explicitly",
     ))
 }
 
@@ -37,16 +39,9 @@ fn hex_from_material(material: &KeyMaterial) -> Result<Zeroizing<String>, PhpExc
     Ok(Zeroizing::new(s.to_string()))
 }
 
-fn emit_to_hex_deprecated() {
-    ext_php_rs::error::php_error(
-        &ext_php_rs::flags::ErrorType::UserDeprecated,
-        "Xhsm\\*Key::toHex() is deprecated; prefer export(Encoding::BINARY) or export(Encoding::HEX)",
-    );
-}
-
 fn wire_from_options(options: Option<&ZendHashTable>) -> Result<WireEncoding, PhpException> {
     let Some(ht) = options else {
-        return Ok(WireEncoding::Hex);
+        return Ok(DEFAULT_CIPHER_WIRE);
     };
     require_assoc(ht).map_err(map_err)?;
     parse_sm9_wire_options(ht).map_err(map_err)
@@ -76,9 +71,18 @@ where
     match encoding.to_ascii_uppercase().as_str() {
         "HEX" => import_hex(material, from_hex),
         "BINARY" => from_bytes(material.as_slice()).map_err(map_err),
-        _ => Err(map_err(Error::invalid_param(
-            "unsupported key encoding (use Encoding::HEX or Encoding::BINARY)",
-        ))),
+        "BASE64" | "B64" => {
+            let s = std::str::from_utf8(material.as_slice()).map_err(|_| {
+                map_err(Error::invalid_format(
+                    "BASE64 key material must be UTF-8 text",
+                ))
+            })?;
+            let mut raw = xhsm_core::codec::base64_decode(s).map_err(map_err)?;
+            let out = from_bytes(&raw).map_err(map_err);
+            raw.zeroize();
+            out
+        }
+        _ => Err(map_err(Error::invalid_param(ENC_HINT))),
     }
 }
 
@@ -92,9 +96,10 @@ fn export_key(encoding: String, hex: String, binary: &[u8]) -> Result<PhpBytes, 
             Ok(out)
         }
         "BINARY" => Ok(PhpBytes(binary.to_vec())),
-        _ => Err(map_err(Error::invalid_param(
-            "unsupported key encoding (use Encoding::HEX or Encoding::BINARY)",
-        ))),
+        "BASE64" | "B64" => Ok(PhpBytes(
+            xhsm_core::codec::base64_encode(binary).into_bytes(),
+        )),
+        _ => Err(map_err(Error::invalid_param(ENC_HINT))),
     }
 }
 
@@ -249,14 +254,6 @@ pub struct Sm9MasterPrivateKeyHandle {
 
 #[php_impl]
 impl Sm9MasterPrivateKeyHandle {
-    #[php(name = "fromHex")]
-    pub fn from_hex(material: KeyMaterial) -> Result<Self, PhpException> {
-        guard(|| {
-            Ok(Self {
-                inner: import_hex(material, Sm9MasterPrivateKey::from_hex)?,
-            })
-        })
-    }
 
     #[php(name = "import")]
     pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
@@ -282,13 +279,6 @@ impl Sm9MasterPrivateKeyHandle {
         })
     }
 
-    #[php(name = "toHex")]
-    pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
-        // Deny before deprecation so allow_hex_keys=0 does not emit E_USER_DEPRECATED.
-        ini::require_hex_allowed()?;
-        emit_to_hex_deprecated();
-        self.export("HEX".into())
-    }
 
     #[php(name = "__toString")]
     pub fn to_string_redacted(&self) -> String {
@@ -356,14 +346,6 @@ pub struct Sm9SignMasterPublicKeyHandle {
 
 #[php_impl]
 impl Sm9SignMasterPublicKeyHandle {
-    #[php(name = "fromHex")]
-    pub fn from_hex(material: KeyMaterial) -> Result<Self, PhpException> {
-        guard(|| {
-            Ok(Self {
-                inner: import_hex(material, Sm9SignMasterPublicKey::from_hex)?,
-            })
-        })
-    }
 
     #[php(name = "import")]
     pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
@@ -389,12 +371,6 @@ impl Sm9SignMasterPublicKeyHandle {
         })
     }
 
-    #[php(name = "toHex")]
-    pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
-        ini::require_hex_allowed()?;
-        emit_to_hex_deprecated();
-        self.export("HEX".into())
-    }
 
     #[php(name = "__toString")]
     pub fn to_string_redacted(&self) -> String {
@@ -453,14 +429,6 @@ pub struct Sm9EncMasterPublicKeyHandle {
 
 #[php_impl]
 impl Sm9EncMasterPublicKeyHandle {
-    #[php(name = "fromHex")]
-    pub fn from_hex(material: KeyMaterial) -> Result<Self, PhpException> {
-        guard(|| {
-            Ok(Self {
-                inner: import_hex(material, Sm9EncMasterPublicKey::from_hex)?,
-            })
-        })
-    }
 
     #[php(name = "import")]
     pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
@@ -486,12 +454,6 @@ impl Sm9EncMasterPublicKeyHandle {
         })
     }
 
-    #[php(name = "toHex")]
-    pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
-        ini::require_hex_allowed()?;
-        emit_to_hex_deprecated();
-        self.export("HEX".into())
-    }
 
     #[php(name = "__toString")]
     pub fn to_string_redacted(&self) -> String {
@@ -549,14 +511,6 @@ pub struct Sm9UserSignPrivateKeyHandle {
 
 #[php_impl]
 impl Sm9UserSignPrivateKeyHandle {
-    #[php(name = "fromHex")]
-    pub fn from_hex(material: KeyMaterial) -> Result<Self, PhpException> {
-        guard(|| {
-            Ok(Self {
-                inner: import_hex(material, Sm9UserSignPrivateKey::from_hex)?,
-            })
-        })
-    }
 
     #[php(name = "import")]
     pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
@@ -582,12 +536,6 @@ impl Sm9UserSignPrivateKeyHandle {
         })
     }
 
-    #[php(name = "toHex")]
-    pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
-        ini::require_hex_allowed()?;
-        emit_to_hex_deprecated();
-        self.export("HEX".into())
-    }
 
     #[php(name = "__toString")]
     pub fn to_string_redacted(&self) -> String {
@@ -645,14 +593,6 @@ pub struct Sm9UserEncPrivateKeyHandle {
 
 #[php_impl]
 impl Sm9UserEncPrivateKeyHandle {
-    #[php(name = "fromHex")]
-    pub fn from_hex(material: KeyMaterial) -> Result<Self, PhpException> {
-        guard(|| {
-            Ok(Self {
-                inner: import_hex(material, Sm9UserEncPrivateKey::from_hex)?,
-            })
-        })
-    }
 
     #[php(name = "import")]
     pub fn import(encoding: String, material: KeyMaterial) -> Result<Self, PhpException> {
@@ -678,12 +618,6 @@ impl Sm9UserEncPrivateKeyHandle {
         })
     }
 
-    #[php(name = "toHex")]
-    pub fn to_hex(&self) -> Result<PhpBytes, PhpException> {
-        ini::require_hex_allowed()?;
-        emit_to_hex_deprecated();
-        self.export("HEX".into())
-    }
 
     #[php(name = "__toString")]
     pub fn to_string_redacted(&self) -> String {

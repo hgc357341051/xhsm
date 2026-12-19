@@ -14,7 +14,7 @@ impl SigWire {
         Self { sig, wire }
     }
 
-    /// Default: DER + Hex (1.0 interop).
+    /// Default signature pair: DER + Hex (text/JS-friendly; unchanged in 1.9).
     pub const fn der_hex() -> Self {
         Self::new(SigEncoding::Der, WireEncoding::Hex)
     }
@@ -23,6 +23,10 @@ impl SigWire {
         Self::new(sig, wire)
     }
 }
+
+/// Default wire for SM4 / SM2-PKE / SM9 **ciphertext** since 1.9.0 (Binary-first).
+/// Signatures keep [`SigWire::der_hex`] (DER×HEX) for text/JSON/JS channels.
+pub const DEFAULT_CIPHER_WIRE: WireEncoding = WireEncoding::Binary;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SigEncoding {

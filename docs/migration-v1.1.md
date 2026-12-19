@@ -1,36 +1,46 @@
-# Migrating 1.0 / 1.1 → 1.2.x / 1.3.x / 1.4.x / 1.5.x / 1.6.x / 1.7.x / 1.8.0
+# Migrating 1.0 / 1.1 → … / 1.8.x / 1.9.0
 
-Defaults stay ciphertext Wire Hex / GCM / LowS. Additive except Profile unknown-key reject and mixed-format reject.
+Defaults: signatures DER×HEX / LowS；**ciphertext Wire BINARY**（≥1.9）/ GCM. Additive except noted breaks.
 **1.4.0** breaks Rust combinatorial SM2 free fns (`sign_with_id_and_policy`, …); PHP options arrays unchanged.
 **1.5.0** breaks Rust batch short signatures / removes `decrypt_auto` / soft-deprecates `Format`; PHP options arrays unchanged.
 **1.6.0** breaks Rust `Sm2Engine` / removes `Format`; PHP/JS reject legacy `fmt`/`format` (use `sig`+`wire`).
 **1.7.0** soft-breaks PHP crypto options (unknown keys reject); Rust can compile out libsm via `--no-default-features --features engine-rustcrypto`.
 **1.8.0** breaks PHP: `allow_hex_keys` default `0`; SM4 IV is raw binary (not hex).
+**1.9.0** breaks PHP: ciphertext default BINARY; hard-remove `fromHex`/`toHex`/HEX CTR/`Sm3Hasher::__construct`; verify bad wire → `false`; `Encoding::BASE64`.
 
 | Topic | Change |
 |-------|--------|
 | 1.1 Wire | Optional `wire => BINARY` / `BASE64_URL`; SM4/SM2-PKE ciphertext `wire` |
-| Export | Prefer `$key->export(Encoding::BINARY)`; HEX needs `allow_hex_keys=1`; `toHex()` → `E_USER_DEPRECATED` |
+| Export | Prefer `$key->export(Encoding::BINARY)` or `BASE64`; HEX needs `allow_hex_keys=1` |
 | HEX gate | **Default `allow_hex_keys=0`** (≥1.8.0). Set `=1` in `php.ini` (SYSTEM) only for legacy HEX bootstrap |
 | IV | **Raw binary** from `Sm4::nonce` / `generateIv` (≥1.8.0); pass directly to encrypt/decrypt/streams |
-| Prod HEX | Prefer env `key_encoding=BASE64` (Base64 of raw key bytes) or file BINARY |
-| Zend scrub | Optional `xhsm.scrub_zend_strings=1` — experimental; often no-op under COW; BASE64→decode can yield a unique buffer scrub can wipe |
-| Profile | Unknown keys / wrong-typed values throw; `kind` accepted as alias of `alg`; **no** legacy `format`/`fmt` (≥1.6.0); optional `key_encoding`, PKE `c1Prefix` |
-| Options | Wrong-typed **and unknown** keys rejected (≥1.2.5 type / ≥1.7.0 unknown); `sig`+`wire` only (≥1.6.0); `user_id` ≡ `userId`; AAD binary-safe; PKE `c1Prefix` |
-| Decrypt | Core + PHP blur wire/IV/malformed/auth → `Auth` / `ERR_AUTH`; PKE accepts optional leading `04` C1 |
-| Public key | Off-curve / malformed points rejected at **import** (≥ 1.2.4) |
-| HMAC | Prefer `Sm3::hmacVerify` (constant-time) over string `==` |
-| JS | `{ sig, wire }` only (defaults DER×HEX); **LowS** + `LOW-S`; unknown policy throws; peer `sm-crypto` ^0.5 |
-| Examples | `_shared` / FastAdmin / Symfony support HEX\|BASE64\|BINARY bootstrap |
-| Backends (1.3) | Cargo `engine-libsm` **default on**; `engine-rustcrypto` **default off** (Rust `Sm2Engine` only). PHP Binary/Wire unchanged |
-| Version | `xhsm_version()` → `1.8.0` |
-| SM9 (1.3.1+) | Still **off** unless `--features sm9`. Opaque in-memory handles (libsmx); no 0.1 tempfile PEM. Profile `sm9_sign` / `sm9_enc` only when feature on. Decrypt ErrorKind blurred (≥1.3.2). |
-| 1.3.3 expand | `Sm4Gcm` encrypt stream; `signMany` / `verifyMany`; Profile `alg()`/`get()`; `_shared` SM4/PKE; JS `verifyMany` + Sig×Wire matrix vector |
-| 1.4.0 reshape | Rust: prefer `sm2::sign_with_opts` / `verify_with_opts` (and `*_many_with_opts`); `decrypt` routes Asn1; PKE/SM9 `MAX_PLAINTEXT` = 1 MiB. PHP: same options API; bridge uses `DefaultSm2Engine` |
-| 1.5.0 reshape | Shared `sm2::wire`; SM4 one-shot 16 MiB; PHP SM3/SM4/SM9 → Engine; `sign_many`/`verify_many` encoding-only; `decrypt_auto` removed; `Format` deprecated |
-| 1.6.0 reshape | `Sm2Engine` encoding-only shorts; `decrypt_with_opts(opts)`; `Format` hard-removed; SM4 AAD 16 MiB + stream 256 MiB; no `sm4-gcm` feature |
-| 1.7.0 reshape | PHP options unknown-key reject; R14 libsm compile-out; `MAX_BATCH` 10_000; `Codec` Base64URL; HEX stream / bare `Sm3Hasher` deprecated |
-| 1.8.0 harden | `allow_hex_keys` default 0; binary SM4 IV; LowS/HMAC timing hygiene; SM3/SM2 message caps; remove empty `ecb` feature |
+| Prod keys | `Encoding::BASE64` or file BINARY（≥1.9 一等公民） |
+| Cipher wire | **Default BINARY** for SM4 / SM2-PKE / SM9（≥1.9）；签名仍 DER×HEX |
+| Zend scrub | Optional `xhsm.scrub_zend_strings=1` — experimental; often no-op under COW |
+| Profile | Unknown keys / wrong-typed values throw; `kind` ≡ `alg`; **no** `format`/`fmt`; optional `key_encoding`, PKE `c1Prefix` |
+| Options | Wrong-typed **and unknown** keys rejected; `sig`+`wire` only; `user_id` ≡ `userId`; AAD binary-safe |
+| Decrypt | Core + PHP blur → `Auth` / `ERR_AUTH`；PKE accepts optional leading `04` C1 |
+| Verify | Bad wire → `false`（≥1.9；无 Decode 预言机） |
+| Public key | Off-curve / malformed points rejected at **import** |
+| HMAC | Prefer `Sm3::hmacVerify`；另有 `hashBinary` / `hmacBinary`（≥1.9） |
+| JS | `{ sig, wire }` only (defaults DER×HEX); **LowS**；坏 wire → `false`（≥1.9）；peer `sm-crypto` ^0.5 |
+| Examples | `_shared` 直接 `Encoding::BASE64` |
+| Backends | `engine-libsm` default on；`engine-rustcrypto` default off |
+| Version | `xhsm_version()` → **1.9.0** |
+| SM9 | Still **off** unless `--features sm9`. In-memory；`Encoding::BASE64`；密文默认 BINARY |
+| 1.3.3–1.8 | 见历史条目；GCM encrypt stream；batch；caps；HEX deny；binary IV |
+| 1.9.0 ergonomics | `Sm4Key::generate` / `seal`/`unseal`；`Codec::encodeWire`/`packIvCt`；硬删 HEX 壳 |
+
+### PHP 1.8 → 1.9
+
+| 1.8 | 1.9 |
+|-----|-----|
+| SM4 / SM2-PKE / SM9 密文默认 `wire=HEX` | 默认 **`BINARY`** |
+| `fromHex` / `toHex` / HEX `Sm4::ctrStream` / `Sm4Ctr::fromHex` / 裸 `Sm3Hasher` | **硬删** |
+| 密钥仅 HEX\|BINARY；BASE64 靠 userland decode | **`Encoding::BASE64`** |
+| 验签坏 wire → 抛 Decode/Format | → **`false`** |
+| 无 `Sm4Key::generate` / `seal` | 有 `generate` + `seal`/`unseal` |
+| `Wire::BASE64` 实际常量名 `BASE_64` | 常量名 **`BASE64`** |
 
 ### PHP 1.7 → 1.8
 
@@ -103,17 +113,18 @@ xhsm.allow_hex_keys = 0
 ```
 
 ```php
-// Base64 env → BINARY import (examples/_shared + FastAdmin key_encoding=BASE64)
-$sk = Xhsm\Sm2PrivateKey::import('BINARY', base64_decode(getenv('XHSM_SK'), true));
+// Base64 env（≥1.9 Encoding::BASE64）
+$sk = Xhsm\Sm2PrivateKey::import(Xhsm\Encoding::BASE64, getenv('XHSM_SK'));
 // or file:
-$sk = Xhsm\Sm2PrivateKey::import('BINARY', file_get_contents('/run/secrets/xhsm_sk'));
+$sk = Xhsm\Sm2PrivateKey::import(Xhsm\Encoding::BINARY, file_get_contents('/run/secrets/xhsm_sk'));
 ```
 
 3. **SM4 IV** — stop treating nonces as hex:
 
 ```php
 $iv = Xhsm\Sm4::nonce(Xhsm\Sm4::MODE_GCM); // raw 12 bytes
-$ct = $key->encrypt($iv, $plain);          // not bin2hex($iv)
+$ct = $key->encrypt($iv, $plain);          // default BINARY ciphertext (≥1.9)
+// legacy hex ciphertext: ['wire' => Xhsm\Wire::HEX]
 ```
 
 FastAdmin: set `'key_encoding' => 'BASE64'` on profiles and store Base64 of raw keys in `.env`.
