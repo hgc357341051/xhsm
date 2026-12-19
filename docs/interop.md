@@ -1,4 +1,4 @@
-# Interop notes (xhsm 1.2.5)
+# Interop notes (xhsm 1.3.0)
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
@@ -117,6 +117,17 @@ Peer: `sm-crypto` **^0.5.0** (0.3.x has DSA forgery + weak-RNG advisories).
 | **xhsm (this repo)** | Pure Rust extension | Canonical Sig×Wire; C1 64B | Reference |
 
 xhsm does **not** link libssl for 国密.
+
+---
+
+## Crypto backends (Rust / R14)
+
+| Feature | Default | Who uses it |
+| --- | --- | --- |
+| `engine-libsm` | **on** | PHP free functions + `DefaultSm2Engine` (libsm SM2) |
+| `engine-rustcrypto` | **off** | Optional `RustCryptoSm2Engine` — same Sig×Wire / 64B C1 contracts when injected |
+
+SM3/SM4 are always RustCrypto crates. Enabling `engine-rustcrypto` does not change PHP wire defaults. Cross-engine sign/PKE roundtrips are covered in core tests when the feature is on.
 
 ---
 

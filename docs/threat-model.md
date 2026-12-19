@@ -1,6 +1,6 @@
 # Threat model (short)
 
-## In scope (1.2.5+)
+## In scope (1.3.0+)
 
 - Integrity of SM2-PKE via C3 check (`ERR_AUTH` on tamper)
 - No padding-oracle detail on CBC/ECB decrypt failures (blurred message)

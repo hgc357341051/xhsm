@@ -167,7 +167,7 @@ $ct  = $key->encrypt($iv, $jsonBinary, [
 | **A** 冻结减负 | 0.2.x maintenance；README/examples 全面改 handle；stubs `@deprecated` hex API | 文档 only |
 | **B** Core 整形 | Engine trait；Format 正交（PHP 仍映射旧常量）；拆文件；GCM 引擎二选一写死 | 内部 |
 | **C** PHP 1.0.0 | 删静态 hex；`Sig`/`Wire`；KeyPair only；verify 默认 LowS；`migration-v1.md` | **对外破坏** |
-| **D** 1.1+ | `Wire::Binary`；流式 SM4；backend feature；SM9 仅内存且默认 off | 增量 — **细化 backlog 见 [`design-v1.1.md`](./design-v1.1.md)** |
+| **D** 1.1+ | `Wire::Binary`；流式 SM4；backend feature（**R14 in 1.3.0**）；SM9 仅内存且默认 off（R16 仍 deferred） | 增量 — **细化 backlog 见 [`design-v1.1.md`](./design-v1.1.md)** |
 
 ---
 

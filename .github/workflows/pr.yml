@@ -37,10 +37,14 @@ jobs:
         run: cargo fmt --all -- --check
       - name: clippy (core)
         run: cargo clippy -p xhsm-core --all-targets -- -D warnings
+      - name: clippy (core + engine-rustcrypto)
+        run: cargo clippy -p xhsm-core --all-targets --features engine-rustcrypto -- -D warnings
       - name: clippy (php binding)
         run: cargo clippy -p xhsm --all-targets -- -D warnings
       - name: test (core)
         run: cargo test -p xhsm-core
+      - name: test (core + engine-rustcrypto)
+        run: cargo test -p xhsm-core --features engine-rustcrypto
 
   js-verify:
     name: xhsm-verify node tests
