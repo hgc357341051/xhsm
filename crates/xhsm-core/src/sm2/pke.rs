@@ -1,0 +1,249 @@
+//! SM2 public-key encryption (PKE).
+
+use libsm::sm2::ecc::EccCtx;
+use libsm::sm3::hash::Sm3Hash;
+use num_bigint::BigUint;
+use num_traits::One;
+use subtle::ConstantTimeEq;
+
+use super::keygen::{load_pk, load_sk};
+use crate::error::{Error, Result};
+use crate::format::Sm2CipherMode;
+use crate::keys::{Sm2PrivateKey, Sm2PublicKey};
+
+pub(crate) const C1_LEN: usize = 64;
+pub(crate) const C3_LEN: usize = 32;
+pub(crate) const MIN_CIPHER_LEN: usize = C1_LEN + C3_LEN;
+
+/// SM2-PKE encrypt. Ciphertext wire:
+/// - `C1C3C2` (default): C1(64) || C3(32) || C2(n) — C1 has **no** `04` prefix
+/// - `C1C2C3`: C1(64) || C2(n) || C3(32)
+/// - `Asn1`: DER SEQUENCE { x, y, hash, cipher }
+pub fn encrypt(pk: &Sm2PublicKey, plaintext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
+    let curve = EccCtx::new();
+    let point = load_pk(pk)?;
+
+    // Retry bound avoids pathological all-zero KDF loops.
+    for _ in 0..64 {
+        let k = curve.random_uint();
+        let c1_point = curve
+            .g_mul(&k)
+            .map_err(|_| Error::internal("SM2 encrypt C1 failed"))?;
+        let h = BigUint::one();
+        let s_point = curve
+            .mul(&h, &point)
+            .map_err(|_| Error::invalid_key("invalid SM2 public key"))?;
+        if s_point.is_zero() {
+            return Err(Error::invalid_key("invalid SM2 public key"));
+        }
+
+        let shared = curve
+            .mul(&k, &point)
+            .map_err(|_| Error::internal("SM2 encrypt ECDH failed"))?;
+        let (x2, y2) = curve
+            .to_affine(&shared)
+            .map_err(|_| Error::internal("SM2 encrypt affine failed"))?;
+        let x2_bytes = x2.to_bytes();
+        let y2_bytes = y2.to_bytes();
+
+        let mut z = Vec::with_capacity(64);
+        z.extend_from_slice(&x2_bytes);
+        z.extend_from_slice(&y2_bytes);
+        let t = kdf(&z, plaintext.len());
+        if !t.is_empty() && t.iter().all(|&b| b == 0) {
+            continue;
+        }
+
+        let mut c2 = plaintext.to_vec();
+        for (b, kbyte) in c2.iter_mut().zip(t.iter()) {
+            *b ^= *kbyte;
+        }
+
+        let mut c3_input = Vec::with_capacity(64 + plaintext.len());
+        c3_input.extend_from_slice(&x2_bytes);
+        c3_input.extend_from_slice(plaintext);
+        c3_input.extend_from_slice(&y2_bytes);
+        let c3 = Sm3Hash::new(&c3_input).get_hash();
+
+        let c1_full = curve
+            .point_to_bytes(&c1_point, false)
+            .map_err(|_| Error::internal("SM2 encrypt C1 encode failed"))?;
+        if c1_full.len() != 65 || c1_full[0] != 0x04 {
+            return Err(Error::internal("unexpected C1 encoding"));
+        }
+        let c1 = &c1_full[1..]; // 64-byte X||Y
+
+        return arrange_cipher(mode, c1, &c3, &c2);
+    }
+    Err(Error::internal("SM2 encrypt failed to find valid KDF"))
+}
+
+/// SM2-PKE decrypt with C3 integrity check and leading-zero-preserving XOR.
+pub fn decrypt(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
+    let (c1, c3, c2) = split_cipher(ciphertext, mode)?;
+    let curve = EccCtx::new();
+    let sk_n = load_sk(sk)?;
+
+    let mut c1_full = Vec::with_capacity(65);
+    c1_full.push(0x04);
+    c1_full.extend_from_slice(c1);
+    let c1_point = curve
+        .bytes_to_point(&c1_full)
+        .map_err(|_| Error::decode("invalid SM2 ciphertext C1"))?;
+    if !curve
+        .check_point(&c1_point)
+        .map_err(|_| Error::decode("invalid SM2 ciphertext C1"))?
+    {
+        return Err(Error::decode("invalid SM2 ciphertext C1"));
+    }
+
+    let shared = curve
+        .mul(&sk_n, &c1_point)
+        .map_err(|_| Error::auth("SM2 decrypt failed"))?;
+    let (x2, y2) = curve
+        .to_affine(&shared)
+        .map_err(|_| Error::auth("SM2 decrypt failed"))?;
+    let x2_bytes = x2.to_bytes();
+    let y2_bytes = y2.to_bytes();
+
+    let mut z = Vec::with_capacity(64);
+    z.extend_from_slice(&x2_bytes);
+    z.extend_from_slice(&y2_bytes);
+    let t = kdf(&z, c2.len());
+    if !t.is_empty() && t.iter().all(|&b| b == 0) {
+        return Err(Error::auth("SM2 decrypt failed"));
+    }
+
+    // Byte-wise XOR preserves leading 0x00 in plaintext (B-23).
+    let mut plain = c2.to_vec();
+    for (b, kbyte) in plain.iter_mut().zip(t.iter()) {
+        *b ^= *kbyte;
+    }
+
+    let mut c3_input = Vec::with_capacity(64 + plain.len());
+    c3_input.extend_from_slice(&x2_bytes);
+    c3_input.extend_from_slice(&plain);
+    c3_input.extend_from_slice(&y2_bytes);
+    let expected = Sm3Hash::new(&c3_input).get_hash();
+    if !bool::from(expected.as_slice().ct_eq(c3)) {
+        return Err(Error::auth("SM2 decrypt failed"));
+    }
+    Ok(plain)
+}
+
+fn arrange_cipher(mode: Sm2CipherMode, c1: &[u8], c3: &[u8], c2: &[u8]) -> Result<Vec<u8>> {
+    match mode {
+        Sm2CipherMode::C1C3C2 => {
+            let mut out = Vec::with_capacity(c1.len() + c3.len() + c2.len());
+            out.extend_from_slice(c1);
+            out.extend_from_slice(c3);
+            out.extend_from_slice(c2);
+            Ok(out)
+        }
+        Sm2CipherMode::C1C2C3 => {
+            let mut out = Vec::with_capacity(c1.len() + c2.len() + c3.len());
+            out.extend_from_slice(c1);
+            out.extend_from_slice(c2);
+            out.extend_from_slice(c3);
+            Ok(out)
+        }
+        Sm2CipherMode::Asn1 => {
+            let x = BigUint::from_bytes_be(&c1[..32]);
+            let y = BigUint::from_bytes_be(&c1[32..]);
+            Ok(yasna::construct_der(|writer| {
+                writer.write_sequence(|writer| {
+                    writer.next().write_biguint(&x);
+                    writer.next().write_biguint(&y);
+                    writer.next().write_bytes(c3);
+                    writer.next().write_bytes(c2);
+                });
+            }))
+        }
+    }
+}
+
+fn split_cipher(ciphertext: &[u8], mode: Sm2CipherMode) -> Result<(&[u8], &[u8], &[u8])> {
+    match mode {
+        Sm2CipherMode::C1C3C2 => {
+            if ciphertext.len() < MIN_CIPHER_LEN {
+                return Err(Error::decode("SM2 ciphertext too short"));
+            }
+            let c1 = &ciphertext[..C1_LEN];
+            let c3 = &ciphertext[C1_LEN..C1_LEN + C3_LEN];
+            let c2 = &ciphertext[C1_LEN + C3_LEN..];
+            Ok((c1, c3, c2))
+        }
+        Sm2CipherMode::C1C2C3 => {
+            if ciphertext.len() < MIN_CIPHER_LEN {
+                return Err(Error::decode("SM2 ciphertext too short"));
+            }
+            let c1 = &ciphertext[..C1_LEN];
+            let c3 = &ciphertext[ciphertext.len() - C3_LEN..];
+            let c2 = &ciphertext[C1_LEN..ciphertext.len() - C3_LEN];
+            Ok((c1, c3, c2))
+        }
+        Sm2CipherMode::Asn1 => Err(Error::internal("ASN.1 cipher uses decrypt_asn1")),
+    }
+}
+
+fn decrypt_asn1(sk: &Sm2PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>> {
+    let (x, y, c3, c2) = yasna::parse_der(ciphertext, |reader| {
+        reader.read_sequence(|reader| {
+            let x = reader.next().read_biguint()?;
+            let y = reader.next().read_biguint()?;
+            let c3 = reader.next().read_bytes()?;
+            let c2 = reader.next().read_bytes()?;
+            Ok((x, y, c3, c2))
+        })
+    })
+    .map_err(|_| Error::decode("invalid SM2 ASN.1 ciphertext"))?;
+
+    if c3.len() != C3_LEN {
+        return Err(Error::decode("invalid SM2 ASN.1 C3 length"));
+    }
+    let mut c1 = vec![0u8; 64];
+    let xb = x.to_bytes_be();
+    let yb = y.to_bytes_be();
+    if xb.len() > 32 || yb.len() > 32 {
+        return Err(Error::decode("invalid SM2 ASN.1 coordinates"));
+    }
+    c1[32 - xb.len()..32].copy_from_slice(&xb);
+    c1[64 - yb.len()..64].copy_from_slice(&yb);
+
+    let mut packed = Vec::with_capacity(MIN_CIPHER_LEN + c2.len());
+    packed.extend_from_slice(&c1);
+    packed.extend_from_slice(&c3);
+    packed.extend_from_slice(&c2);
+    decrypt(sk, &packed, Sm2CipherMode::C1C3C2)
+}
+
+/// Public decrypt entry that routes ASN.1 safely (no upstream unwrap panic).
+pub fn decrypt_auto(sk: &Sm2PrivateKey, ciphertext: &[u8], mode: Sm2CipherMode) -> Result<Vec<u8>> {
+    match mode {
+        Sm2CipherMode::Asn1 => decrypt_asn1(sk, ciphertext),
+        other => decrypt(sk, ciphertext, other),
+    }
+}
+
+/// GM/T KDF based on SM3. `klen == 0` returns empty (no phantom 32 bytes).
+fn kdf(z: &[u8], klen: usize) -> Vec<u8> {
+    if klen == 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(klen);
+    let mut ct = 1u32;
+    while out.len() < klen {
+        let mut buf = Vec::with_capacity(z.len() + 4);
+        buf.extend_from_slice(z);
+        buf.extend_from_slice(&ct.to_be_bytes());
+        let hash = Sm3Hash::new(&buf).get_hash();
+        let need = klen - out.len();
+        if need >= 32 {
+            out.extend_from_slice(&hash);
+        } else {
+            out.extend_from_slice(&hash[..need]);
+        }
+        ct = ct.wrapping_add(1);
+    }
+    out
+}
