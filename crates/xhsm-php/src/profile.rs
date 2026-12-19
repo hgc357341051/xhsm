@@ -36,7 +36,7 @@ impl Profile {
     }
 
     #[php(name = "__toString")]
-    pub fn to_string(&self) -> String {
+    pub fn to_string_summary(&self) -> String {
         self.summary.clone()
     }
 }
