@@ -1,6 +1,6 @@
 # xhsm design v1.1 — deeper redesign after 1.0.0
 
-> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14 backends) + **1.3.1** (R16 SM9, feature off) + **1.3.2** (post-SM9 deep-dig).  
+> **Status:** **1.1.0** (R1–R6) + **1.2.x** (R7–R13, R15) + **1.3.0** (R14) + **1.3.1** (R16 SM9) + **1.3.2** (deep-dig) + **1.3.3** (GCM stream / batch / ergonomics).  
 > **Baseline:** PHP **1.0.0** on `main` (PR #12) implements design-v1 D1–D5 / Phase C.  
 > **Constraints:** Binary-first; no Scenario revival; no fake anti-RE; opaque keys; KATs stay green.
 
@@ -48,7 +48,7 @@ Still refuse: Scenario, Packagist framework SDKs, string obfuscation “anti-RE�
 | **R2** | SM4 + SM2-PKE ciphertext honor `wire` (default Hex; IV stays hex from nonce) | Soft | **Done in 1.1.0** |
 | **R3** | Core path is `SigWire` / `SigEncoding`×`WireEncoding`; `Format` = legacy alias | Core | **Done in 1.1.0** |
 | **R4** | Thin `engine::{Sm2,Sm3,Sm4}` traits + Default backends | Additive | **Done in 1.1.0** |
-| **R5** | SM4-CTR streaming (core + PHP); GCM stream later | Additive | **Done in 1.1.0** (CTR) |
+| **R5** | SM4-CTR streaming (core + PHP); GCM stream later | Additive | **Done in 1.1.0** (CTR); **GCM encrypt stream in 1.3.3** |
 | R6 | Align `Sm2SigPolicy` / `Sm4Options` `Default` | Soft | **Done in 1.1.0** |
 | R7 | Split `sm2.rs` → sign / pke / keygen | None | **Done in 1.2.0** |
 | R8 | Gated `export(Encoding)`; deprecate bare `toHex` | Soft | **Done in 1.2.0**; BINARY in 1.2.2; **HEX ini deny + E_USER_DEPRECATED in 1.2.3**; **prod HEX=0 path in 1.2.4**; **default stays 1, deny-before-deprecation in 1.2.5** |

@@ -2,7 +2,7 @@
 
 Rust + [ext-php-rs](https://github.com/davidcole1340/ext-php-rs) PHP extension for **SM2 / SM3 / SM4** (pure Rust; no runtime link to system OpenSSL). Optional **SM9** via Cargo feature `sm9` (default **off**).
 
-**Version 1.3** is key-centric Binary-first: opaque keys, `Sig` × `Wire`, explicit `export`, hardened Profile, SM4-CTR streaming, pluggable SM2 backends (`engine-libsm` default / `engine-rustcrypto` off), optional SM9 (in-memory, feature `sm9`), `xhsm-verify` Sig×Wire. See [`docs/design-v1.1.md`](docs/design-v1.1.md), [`docs/migration-v1.1.md`](docs/migration-v1.1.md).
+**Version 1.3** is key-centric Binary-first: opaque keys, `Sig` × `Wire`, explicit `export`, hardened Profile, SM4-CTR / GCM encrypt streaming, SM2 batch sign/verify, pluggable SM2 backends (`engine-libsm` default / `engine-rustcrypto` off), optional SM9 (in-memory, feature `sm9`), `xhsm-verify` Sig×Wire. See [`docs/design-v1.1.md`](docs/design-v1.1.md), [`docs/migration-v1.1.md`](docs/migration-v1.1.md).
 
 ## Requirements
 
@@ -19,7 +19,7 @@ cargo build -p xhsm --release
 
 ```bash
 php -d extension=./target/release/libxhsm.so -r 'echo xhsm_version();'
-# 1.3.2
+# 1.3.3
 ```
 
 Optional SM9:
@@ -66,7 +66,7 @@ IDE stubs: [`stubs/xhsm.php`](stubs/xhsm.php).
 
 ## Public API (1.3)
 
-`Xhsm\Sm2` (constants + `generateKeyPair`), `Sm2KeyPair`, `Sm2PrivateKey`, `Sm2PublicKey`, `Sm4Key`, `Sm3`, `Sm3Hasher`, `Sm4` (constants + `generateIv`/`nonce`/`ctrStream`), `Sm4Ctr`, `Sig`, `Wire`, `Encoding`, `Profile`, `Codec`, `Exception`, `xhsm_version()`.
+`Xhsm\Sm2` (constants + `generateKeyPair`), `Sm2KeyPair`, `Sm2PrivateKey` (`sign` / `signMany`), `Sm2PublicKey` (`verify` / `verifyMany`), `Sm4Key` (`ctrStream` / `gcmEncryptStream`), `Sm3`, `Sm3Hasher`, `Sm4` (constants + `generateIv`/`nonce`/`ctrStream`), `Sm4Ctr`, `Sm4Gcm`, `Sig`, `Wire`, `Encoding`, `Profile` (`alg`/`get`/`getBool`), `Codec`, `Exception`, `xhsm_version()`.
 
 **Feature `sm9`:** `Xhsm\Sm9`, `Sm9SignMasterKeyPair` / `Sm9EncMasterKeyPair`, `Sm9MasterPrivateKey`, `Sm9SignMasterPublicKey` / `Sm9EncMasterPublicKey`, `Sm9UserSignPrivateKey` / `Sm9UserEncPrivateKey`.
 

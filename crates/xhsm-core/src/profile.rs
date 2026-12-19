@@ -65,6 +65,18 @@ const SM9_ENC_KEYS: &[&str] = &[
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Profile {
     pub alg: String,
+    /// Normalized accepted fields (`kind` folded into `alg`; original values kept).
+    pub fields: BTreeMap<String, ProfileValue>,
+}
+
+impl Profile {
+    pub fn get_str(&self, key: &str) -> Option<&str> {
+        self.fields.get(key).and_then(|v| v.as_str())
+    }
+
+    pub fn get_bool(&self, key: &str) -> Option<bool> {
+        self.fields.get(key).and_then(|v| v.as_bool())
+    }
 }
 
 /// Validate a string-key map. Rejects unknown keys and illegal combinations.
@@ -121,7 +133,16 @@ pub fn validate(map: &BTreeMap<String, ProfileValue>) -> Result<Profile> {
         }
     }
 
-    Ok(Profile { alg })
+    let mut fields = BTreeMap::new();
+    fields.insert("alg".into(), ProfileValue::Str(alg.clone()));
+    for (k, v) in map.iter() {
+        if k == "alg" || k == "kind" {
+            continue;
+        }
+        fields.insert(k.clone(), v.clone());
+    }
+
+    Ok(Profile { alg, fields })
 }
 
 fn alg_hint() -> &'static str {
@@ -344,7 +365,7 @@ fn validate_sm9(map: &BTreeMap<String, ProfileValue>) -> Result<()> {
 }
 
 /// Loose value for schema validation (strings / bools only).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProfileValue {
     Str(String),
     Bool(bool),
@@ -429,7 +450,11 @@ mod tests {
             ("key_env", "XHSM_KEY"),
             ("key_encoding", "BASE64"),
         ]);
-        assert_eq!(validate(&m).unwrap().alg, "sm4");
+        let p = validate(&m).unwrap();
+        assert_eq!(p.alg, "sm4");
+        assert_eq!(p.get_str("mode"), Some("GCM"));
+        assert_eq!(p.get_str("key_encoding"), Some("BASE64"));
+        assert!(!p.fields.contains_key("kind"));
     }
 
     #[test]

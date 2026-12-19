@@ -69,7 +69,27 @@ function createVerify(sm2) {
     })
     return !!ok
   }
-  return verifySignature
+
+  /**
+   * Batch verify: same public key / options for every item.
+   * @param {Array<{msg: *, sig: *}>} items
+   * @param {string} publicKey
+   * @param {object} [options]
+   * @returns {boolean[]}
+   */
+  function verifyMany(items, publicKey, options) {
+    if (!Array.isArray(items)) {
+      throw new Error('verifyMany expects an array of {msg, sig}')
+    }
+    return items.map((it) => {
+      if (!it || typeof it !== 'object') {
+        throw new Error('verifyMany item must be {msg, sig}')
+      }
+      return verifySignature(it.msg, it.sig, publicKey, options)
+    })
+  }
+
+  return Object.assign(verifySignature, { verifyMany })
 }
 
 /** Empty userId must throw (PHP InvalidParam); omitted → default ZA id. */

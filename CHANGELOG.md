@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.3 — Expand / optimize (GCM stream, batch SM2, ergonomics)
+
+举一反三 on the thin/hard/composable surface after 1.3.2 dig hardening. No Scenario; Binary-first; no fake anti-RE.
+
+### Added
+
+- **SM4-GCM encrypt stream:** core `GcmEncryptStream` + PHP `Sm4Key::gcmEncryptStream` / `Xhsm\Sm4Gcm` (`update` + `finalize` → 16B tag). Decrypt stays one-shot (trailing tag)
+- **SM2 batch:** core `sign_many` / `verify_many` (shared `SigCtx` + key load); PHP `Sm2PrivateKey::signMany` / `Sm2PublicKey::verifyMany`; Engine defaults + libsm override
+- **CTR `update_inplace`:** zero-extra-alloc keystream XOR in core
+- **Profile ergonomics:** validated `fields` snapshot; PHP `alg()` / `keys()` / `get()` / `getBool()`
+- **`examples/_shared`:** SM4 + SM2-PKE helpers, `verifyMany`, `sm4Key` bootstrap
+- **JS `xhsm-verify`:** `verifyMany`; Sig×Wire matrix tests from `tests/vectors/sm2_sig_wire_matrix.json` (package **1.3.3**)
+- Engine `Sm4Engine::{ctr_stream,gcm_encrypt_stream}`
+
+### Docs
+
+- design-v1.1 R5 GCM stream marked done; interop / migration / README / stubs
+
 ## 1.3.2 — Post-1.3.1 deep-dig hardening
 
 Residual vulns/bugs after R14 backends + R16 SM9. Breaking only if callers relied on distinct decrypt `ErrorKind`s for malformed SM9 / RustCrypto ciphertexts.

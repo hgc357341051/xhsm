@@ -1,4 +1,4 @@
-# Interop notes (xhsm 1.3.2)
+# Interop notes (xhsm 1.3.3)
 
 Wire / ecosystem notes for PHP clients and peer implementations.  
 Migration: [`migration-v1.md`](./migration-v1.md), [`migration-v1.1.md`](./migration-v1.1.md).  
@@ -95,7 +95,7 @@ Peer: `sm-crypto` **^0.5.0** (0.3.x has DSA forgery + weak-RNG advisories).
 
 | Mode | Nonce/IV | Notes |
 | --- | --- | --- |
-| **GCM** (default) | 12-byte nonce (hex from `nonce`) | Wire = `CT \|\| 16-byte Tag`; ciphertext `wire` optional |
+| **GCM** (default) | 12-byte nonce (hex from `nonce`) | Wire = `CT \|\| 16-byte Tag`; ciphertext `wire` optional; **encrypt stream** `Sm4Key::gcmEncryptStream` + `finalize()` tag (≥ 1.3.3; decrypt one-shot) |
 | **CBC** | 16-byte IV | Padding failures blurred |
 | **CTR** | 16-byte IV | + `Sm4Ctr` / `Sm4Key::ctrStream` for large bodies |
 | **ECB** | — | Requires `allowInsecureEcb=true`; avoid for API traffic |

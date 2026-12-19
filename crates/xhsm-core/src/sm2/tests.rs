@@ -270,6 +270,59 @@ fn low_s_verify_policy_rejects_high_s_component() {
 }
 
 #[test]
+fn sig_wire_matrix_one_signature_all_wires() {
+    use crate::codec;
+    use crate::format::WireEncoding;
+    let kp = generate_keypair().unwrap();
+    let msg = b"xhsm-sig-wire-matrix";
+    let der = sign(&kp.private_key, msg, SigEncoding::Der).unwrap();
+    let raw = asn1::der_to_raw(&der).unwrap();
+    assert_eq!(raw.len(), 64);
+    for (enc, bytes) in [
+        (SigEncoding::Der, der.as_slice()),
+        (SigEncoding::Raw, raw.as_slice()),
+    ] {
+        for wire in [
+            WireEncoding::Hex,
+            WireEncoding::Base64,
+            WireEncoding::Base64Url,
+            WireEncoding::Binary,
+        ] {
+            let encoded = codec::encode_wire(bytes, wire);
+            let decoded = match &encoded {
+                crate::codec::WireBytes::Text(s) => codec::decode_wire(s.as_bytes(), wire).unwrap(),
+                crate::codec::WireBytes::Raw(v) => codec::decode_wire(v, wire).unwrap(),
+            };
+            assert_eq!(decoded, bytes);
+            assert!(verify(&kp.public_key, msg, &decoded, enc).unwrap());
+        }
+    }
+}
+
+#[test]
+fn sign_verify_many_matches_oneshot() {
+    let kp = generate_keypair().unwrap();
+    let msgs: [&[u8]; 3] = [b"a", b"bb", b"ccc"];
+    let sigs = sign_many(&kp.private_key, &msgs, SigEncoding::Der, Sm2SigPolicy::LowS).unwrap();
+    assert_eq!(sigs.len(), 3);
+    for (m, s) in msgs.iter().zip(sigs.iter()) {
+        assert!(verify(&kp.public_key, m, s, SigEncoding::Der).unwrap());
+    }
+    let items: Vec<(&[u8], &[u8])> = msgs
+        .iter()
+        .zip(sigs.iter())
+        .map(|(m, s)| (*m, s.as_slice()))
+        .collect();
+    let results =
+        verify_many(&kp.public_key, &items, SigEncoding::Der, Sm2SigPolicy::LowS).unwrap();
+    assert_eq!(results, vec![true, true, true]);
+    let mut bad = items.clone();
+    bad[1] = (b"nope", items[1].1);
+    let results = verify_many(&kp.public_key, &bad, SigEncoding::Der, Sm2SigPolicy::LowS).unwrap();
+    assert_eq!(results, vec![true, false, true]);
+}
+
+#[test]
 fn sm2_n_minus_s_malleability_check() {
     let kp = generate_keypair().unwrap();
     let msg = b"check";

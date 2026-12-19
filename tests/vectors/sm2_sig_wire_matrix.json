@@ -1,0 +1,11 @@
+{
+  "_comment": "One SM2 DER signature and its RAW form, each encoded on HEX/BASE64/BASE64URL. No private key. BINARY = raw bytes of der_hex/raw_hex.",
+  "public_key": "04389cbe7e035c70ba9445d3e57ab867b40f179149efbd109d7498215234220975e5964797a160613f7775ed933400fd6a703b29731863438806da51011e365745",
+  "data": "xhsm-sig-wire-matrix",
+  "der_hex": "3045022100e9cf9de884355639ef4720692ab9ef213c7b012761049ce74392a13c492fda59022059700de6b28b90d02267f882e82416ad02b97c642a9c6e24a4f6b69c68bf9d6a",
+  "raw_hex": "e9cf9de884355639ef4720692ab9ef213c7b012761049ce74392a13c492fda5959700de6b28b90d02267f882e82416ad02b97c642a9c6e24a4f6b69c68bf9d6a",
+  "der_base64": "MEUCIQDpz53ohDVWOe9HIGkque8hPHsBJ2EEnOdDkqE8SS/aWQIgWXAN5rKLkNAiZ/iC6CQWrQK5fGQqnG4kpPa2nGi/nWo=",
+  "raw_base64": "6c+d6IQ1VjnvRyBpKrnvITx7ASdhBJznQ5KhPEkv2llZcA3msouQ0CJn+ILoJBatArl8ZCqcbiSk9racaL+dag==",
+  "der_base64url": "MEUCIQDpz53ohDVWOe9HIGkque8hPHsBJ2EEnOdDkqE8SS_aWQIgWXAN5rKLkNAiZ_iC6CQWrQK5fGQqnG4kpPa2nGi_nWo",
+  "raw_base64url": "6c-d6IQ1VjnvRyBpKrnvITx7ASdhBJznQ5KhPEkv2llZcA3msouQ0CJn-ILoJBatArl8ZCqcbiSk9racaL-dag"
+}

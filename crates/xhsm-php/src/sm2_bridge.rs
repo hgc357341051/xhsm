@@ -100,6 +100,54 @@ pub fn verify_with_pk(
     })
 }
 
+/// Batch sign: shared SigCtx / key load. Returns wire-encoded signatures.
+pub fn sign_many_with_sk(
+    sk: &Sm2PrivateKey,
+    messages: Vec<PhpBytes>,
+    options: Option<&ZendHashTable>,
+) -> Result<Vec<PhpBytes>, PhpException> {
+    guard(|| {
+        let parsed = parse_sign_opts(options)?;
+        let encoding = parsed.sig_wire.sig;
+        let wire = parsed.sig_wire.wire;
+        let msgs: Vec<&[u8]> = messages.iter().map(|m| m.as_slice()).collect();
+        let user_id = parsed.user_id.as_deref().unwrap_or(sm2::DEFAULT_USER_ID);
+        let raw = sm2::sign_many_with_id(sk, &msgs, user_id, encoding, parsed.sig_policy)
+            .map_err(map_err)?;
+        Ok(raw.into_iter().map(|sig| encode_wire(&sig, wire)).collect())
+    })
+}
+
+/// Batch verify: parallel `messages` / `signatures` (same length). Shared PK load.
+pub fn verify_many_with_pk(
+    pk: &Sm2PublicKey,
+    messages: Vec<PhpBytes>,
+    signatures: Vec<PhpBytes>,
+    options: Option<&ZendHashTable>,
+) -> Result<Vec<bool>, PhpException> {
+    guard(|| {
+        if messages.len() != signatures.len() {
+            return Err(map_err(Error::invalid_param(
+                "verifyMany: messages and signatures length mismatch",
+            )));
+        }
+        let parsed = parse_verify_opts(options)?;
+        let encoding = parsed.sig_wire.sig;
+        let wire = parsed.sig_wire.wire;
+        let user_id = parsed.user_id.as_deref().unwrap_or(sm2::DEFAULT_USER_ID);
+        let mut decoded: Vec<Vec<u8>> = Vec::with_capacity(signatures.len());
+        for sig in &signatures {
+            decoded.push(decode_wire(sig.as_slice(), wire).map_err(map_err)?);
+        }
+        let items: Vec<(&[u8], &[u8])> = messages
+            .iter()
+            .zip(decoded.iter())
+            .map(|(m, s)| (m.as_slice(), s.as_slice()))
+            .collect();
+        sm2::verify_many_with_id(pk, &items, user_id, encoding, parsed.sig_policy).map_err(map_err)
+    })
+}
+
 fn parse_sign_opts(options: Option<&ZendHashTable>) -> Result<Sm2SignOptions, PhpException> {
     match options {
         None => Ok(Sm2SignOptions {

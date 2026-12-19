@@ -189,6 +189,16 @@ impl Sm2PrivateKeyHandle {
     ) -> Result<PhpBytes, PhpException> {
         sm2_bridge::decrypt_with_sk(&self.inner, data, options)
     }
+
+    /// Batch sign many messages (shared key load). Returns wire-encoded signatures.
+    #[php(name = "signMany", optional = options)]
+    pub fn sign_many(
+        &self,
+        messages: Vec<PhpBytes>,
+        options: Option<&ZendHashTable>,
+    ) -> Result<Vec<PhpBytes>, PhpException> {
+        sm2_bridge::sign_many_with_sk(&self.inner, messages, options)
+    }
 }
 
 #[php_impl]
@@ -295,6 +305,17 @@ impl Sm2PublicKeyHandle {
         options: Option<&ZendHashTable>,
     ) -> Result<bool, PhpException> {
         sm2_bridge::verify_with_pk(&self.inner, data, signature, options)
+    }
+
+    /// Batch verify parallel message/signature lists (shared public-key load).
+    #[php(name = "verifyMany", optional = options)]
+    pub fn verify_many(
+        &self,
+        messages: Vec<PhpBytes>,
+        signatures: Vec<PhpBytes>,
+        options: Option<&ZendHashTable>,
+    ) -> Result<Vec<bool>, PhpException> {
+        sm2_bridge::verify_many_with_pk(&self.inner, messages, signatures, options)
     }
 }
 
@@ -410,6 +431,17 @@ impl Sm4KeyHandle {
     #[php(name = "ctrStream")]
     pub fn ctr_stream(&self, iv_hex: String) -> Result<crate::sm4::Sm4Ctr, PhpException> {
         crate::sm4::Sm4Ctr::from_core_key(&self.inner, &iv_hex)
+    }
+
+    /// Incremental SM4-GCM encrypt. `$aad` is binary (default empty). Tag via `finalize()`.
+    #[php(name = "gcmEncryptStream", optional = aad)]
+    pub fn gcm_encrypt_stream(
+        &self,
+        iv_hex: String,
+        aad: Option<PhpBytes>,
+    ) -> Result<crate::sm4::Sm4Gcm, PhpException> {
+        let aad_bytes = aad.as_ref().map(|b| b.as_slice()).unwrap_or(&[]);
+        crate::sm4::Sm4Gcm::from_core_key(&self.inner, &iv_hex, aad_bytes)
     }
 
     /// @deprecated Prefer `export(Encoding::BINARY)` or `export(Encoding::HEX)`.

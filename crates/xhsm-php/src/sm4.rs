@@ -3,7 +3,7 @@ use ext_php_rs::prelude::*;
 use ext_php_rs::types::ZendHashTable;
 use xhsm_core::format::{Sm4Mode, WireEncoding};
 use xhsm_core::keys::Sm4Key;
-use xhsm_core::sm4::{self, CtrStream, Sm4Options};
+use xhsm_core::sm4::{self, CtrStream, GcmEncryptStream, Sm4Options};
 
 use crate::bytes::PhpBytes;
 use crate::exception::{guard, map_err};
@@ -155,6 +155,63 @@ impl Sm4Ctr {
             let stream = CtrStream::new(key, &iv).map_err(map_err)?;
             sm4::zeroize_iv(&mut iv);
             Ok(Self { inner: stream })
+        })
+    }
+}
+
+/// Incremental SM4-GCM encrypt. AAD is fixed at construction; call `update` then `finalize`.
+/// Wire blob = concat(CT chunks) ‖ 16-byte tag from `finalize`. Decrypt stays one-shot.
+#[php_class]
+#[php(name = "Xhsm\\Sm4Gcm")]
+pub struct Sm4Gcm {
+    inner: Option<GcmEncryptStream>,
+}
+
+#[php_impl]
+impl Sm4Gcm {
+    /// Encrypt a plaintext chunk; returns ciphertext bytes (same length, binary).
+    pub fn update(&mut self, data: PhpBytes) -> Result<PhpBytes, PhpException> {
+        guard(|| {
+            let stream = self
+                .inner
+                .as_mut()
+                .ok_or_else(|| map_err(xhsm_core::Error::invalid_param("GCM stream finalized")))?;
+            Ok(PhpBytes(stream.update(data.as_slice()).map_err(map_err)?))
+        })
+    }
+
+    /// Finish and return the 16-byte authentication tag (binary).
+    pub fn finalize(&mut self) -> Result<PhpBytes, PhpException> {
+        guard(|| {
+            let stream = self
+                .inner
+                .take()
+                .ok_or_else(|| map_err(xhsm_core::Error::invalid_param("GCM stream finalized")))?;
+            let tag = stream.finalize().map_err(map_err)?;
+            Ok(PhpBytes(tag.to_vec()))
+        })
+    }
+}
+
+impl Sm4Gcm {
+    pub(crate) fn from_core_key(
+        key: &Sm4Key,
+        iv_hex: &str,
+        aad: &[u8],
+    ) -> Result<Self, PhpException> {
+        guard(|| {
+            let mut iv = xhsm_core::codec::hex_decode(iv_hex).map_err(map_err)?;
+            if iv.len() != 12 {
+                sm4::zeroize_iv(&mut iv);
+                return Err(map_err(xhsm_core::Error::invalid_param(
+                    "GCM nonce must be 12 bytes",
+                )));
+            }
+            let stream = sm4::gcm_encrypt_stream(key, &iv, aad).map_err(map_err)?;
+            sm4::zeroize_iv(&mut iv);
+            Ok(Self {
+                inner: Some(stream),
+            })
         })
     }
 }

@@ -14,14 +14,18 @@ use crate::options::require_assoc;
 #[php(name = "Xhsm\\Profile")]
 #[derive(Default, Clone)]
 pub struct Profile {
-    summary: String,
+    alg: String,
+    field_keys: Vec<String>,
+    field_strs: Vec<Option<String>>,
+    field_bools: Vec<Option<bool>>,
 }
 
 #[php_impl]
 impl Profile {
     /// Validate a profile associative array; returns a Profile handle on success.
     ///
-    /// Required: `alg` (or legacy alias `kind`) = `sm4` | `sm2_sign` | `sm2_pke`.
+    /// Required: `alg` (or legacy alias `kind`) = `sm4` | `sm2_sign` | `sm2_pke`
+    /// (plus `sm9_sign` / `sm9_enc` when feature `sm9` is on).
     /// Unknown keys → `ERR_INVALID_PARAM`. Does **not** read env.
     #[php(name = "fromArray")]
     pub fn from_array(options: &ZendHashTable) -> Result<Self, PhpException> {
@@ -29,15 +33,69 @@ impl Profile {
             require_assoc(options).map_err(map_err)?;
             let map = ht_to_map(options);
             let validated = profile::validate(&map).map_err(map_err)?;
-            Ok(Self {
-                summary: format!("xhsm-profile:{}", validated.alg),
-            })
+            Ok(Self::from_core(validated))
         })
+    }
+
+    /// Normalized algorithm id (`sm4` / `sm2_sign` / …).
+    pub fn alg(&self) -> String {
+        self.alg.clone()
+    }
+
+    /// Accepted field names (includes normalized `alg`).
+    pub fn keys(&self) -> Vec<String> {
+        self.field_keys.clone()
+    }
+
+    /// String field value, or `null` if missing / not a string.
+    pub fn get(&self, key: String) -> Option<String> {
+        self.index_of(&key).and_then(|i| self.field_strs[i].clone())
+    }
+
+    /// Bool field value, or `null` if missing / not a bool.
+    #[php(name = "getBool")]
+    pub fn get_bool(&self, key: String) -> Option<bool> {
+        self.index_of(&key).and_then(|i| self.field_bools[i])
     }
 
     #[php(name = "__toString")]
     pub fn to_string_summary(&self) -> String {
-        self.summary.clone()
+        format!("xhsm-profile:{}", self.alg)
+    }
+}
+
+impl Profile {
+    fn index_of(&self, key: &str) -> Option<usize> {
+        self.field_keys.iter().position(|k| k == key)
+    }
+
+    fn from_core(validated: xhsm_core::profile::Profile) -> Self {
+        let mut field_keys = Vec::new();
+        let mut field_strs = Vec::new();
+        let mut field_bools = Vec::new();
+        for (k, v) in validated.fields.iter() {
+            field_keys.push(k.clone());
+            match v {
+                ProfileValue::Str(s) => {
+                    field_strs.push(Some(s.clone()));
+                    field_bools.push(None);
+                }
+                ProfileValue::Bool(b) => {
+                    field_strs.push(None);
+                    field_bools.push(Some(*b));
+                }
+                ProfileValue::Other => {
+                    field_strs.push(None);
+                    field_bools.push(None);
+                }
+            }
+        }
+        Self {
+            alg: validated.alg,
+            field_keys,
+            field_strs,
+            field_bools,
+        }
     }
 }
 
