@@ -4,6 +4,8 @@ Rust + [ext-php-rs](https://github.com/phper-framework/ext-php-rs) PHP extension
 
 **Version 0.2** is a breaking redesign: Binary-first API, deleted `Signature` / `Scenario`, SM9 off by default. See [`docs/migration-0.2.md`](docs/migration-0.2.md).
 
+**v1 direction (design review):** key-centric opaque handles, orthogonal Sig×Wire, Profile as first-class config — [`docs/design-v1.md`](docs/design-v1.md).
+
 ## Requirements
 
 - PHP **8.1–8.4** (floor 8.1; `php-config` on `PATH`)
