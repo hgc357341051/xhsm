@@ -1,6 +1,6 @@
 # Threat model (short)
 
-## In scope (1.3.0+ / 1.7.0)
+## In scope (1.3.0+ / 1.8.0)
 
 - Integrity of SM2-PKE via C3 check (`ERR_AUTH` on tamper)
 - No padding-oracle detail on CBC/ECB decrypt failures (blurred message)
@@ -11,18 +11,20 @@
 - Keys zeroized in Rust newtypes; PKE KDF / shared-secret coords / candidate plaintext wiped on fail paths; never echo keys in tests/logs
 - PHP FFI panic boundary: Rust panics on crypto entry points map to `ERR_INTERNAL` (do not abort the worker)
 - Opaque `Sm2PrivateKey` / `Sm4Key` are the only crypto entry points; prefer `export(Encoding::BINARY)`; HEX/`toHex` are explicit boundary calls; serialize/`__debugInfo` redact or deny
-- **`xhsm.allow_hex_keys` default stays `1`** (compat); production **should set `0`** (php.ini SYSTEM) to deny HEX import/export/`toHex`/`fromHex`; bootstrap via BINARY file or Base64→BINARY
+- **`xhsm.allow_hex_keys` default `0`** (≥1.8.0) — HEX import/export/`toHex`/`fromHex` denied unless php.ini SYSTEM sets `1`; bootstrap via BINARY file or Base64→BINARY
+- SM4 IV/nonce is **raw binary** at PHP boundary (≥1.8.0); ciphertext still honors `wire`
 - SM2 public keys validated **on-curve at import** (off-curve rejected as `InvalidKey`)
 - SM2 verify: invalid signature → `false`; unparseable wire encoding → `ERR_DECODE` (verify path; decrypt blurs)
-- SM2 sign **and** verify default **low-s** (PHP + `xhsm-verify`); pass `PERMISSIVE` only for legacy high-s peers; unknown JS policy **throws**
+- SM2 sign **and** verify default **low-s** (PHP + `xhsm-verify`); LowS gate runs **after** ECC verify (no fast high-s timing skip; ≥1.8.0); pass `PERMISSIVE` only for legacy high-s peers; unknown JS policy **throws**
 - SM2-PKE decrypt accepts GmSSL-style leading `04` C1 via dual-try (canonical 64B preferred)
-- Prefer `Sm3::hmacVerify` / core `hmac_verify` over raw `==` on HMAC tags
-- SM4-ECB requires `allow_insecure_ecb=true` / `allowInsecureEcb` even if Cargo feature `ecb` is enabled (feature alone is not a silent bypass)
-- SM2-PKE / SM9 reject plaintext / ciphertext above **1 MiB** before KDF (DoS bound; ≥1.4.0)
-- SM4 one-shot reject plaintext / ciphertext / **AAD** above **16 MiB** (DoS bound; ≥1.5.0 / AAD ≥1.6.0); CTR/GCM streams capped at **256 MiB** (≥1.6.0)
+- Prefer `Sm3::hmacVerify` / core `hmac_verify` over raw `==` on HMAC tags (wrong-length tags still CT-compare; ≥1.8.0)
+- SM4-ECB requires `allow_insecure_ecb=true` / `allowInsecureEcb` (empty Cargo feature `ecb` removed in 1.8.0)
+- SM2-PKE / SM9 reject plaintext / ciphertext above **1 MiB** before KDF (DoS bound; ≥1.4.0); SM2 sign/verify messages capped at **1 MiB** (`MAX_SIGN_MESSAGE`; ≥1.8.0)
+- SM4 one-shot reject plaintext / ciphertext / **AAD** above **16 MiB** (DoS bound; ≥1.5.0 / AAD ≥1.6.0); CTR/GCM streams capped at **256 MiB** (≥1.6.0); SM3 input capped at **256 MiB** (`MAX_HASH_INPUT`; ≥1.8.0)
 - SM2 `sign_many` / `verify_many` reject batches above **10_000** items (`MAX_BATCH`; ≥1.7.0)
 - PHP crypto options reject **unknown keys** (parity with Profile; ≥1.7.0) — typos no longer silently keep insecure/interop defaults
 - SM2-PKE wire layout (arrange/split/ASN.1/GmSSL dual-try/size) is shared across libsm + RustCrypto (≥1.5.0)
+- GCM one-shot decrypt wipes nonce/tag/keystream scratch (≥1.8.0); GCM encrypt stream wipe-on-drop (≥1.6.0)
 
 ## Out of scope / documented limits
 

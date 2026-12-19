@@ -1,5 +1,30 @@
 # 更新日志
 
+## 1.8.0 — 攻防加固（HEX 默认拒绝、二进制 IV、时序/DoS）
+
+基于 1.7.0 的攻防模拟加固。Binary 优先；不恢复 Scenario；无伪反调试。
+**对 PHP 破坏性：** `xhsm.allow_hex_keys` 默认改为 `0`；SM4 `generateIv`/`nonce` 与加解密/流式 API 的 IV 改为**原始二进制**（不再是 hex 字符串）。
+**对 Rust 软破坏：** SM3 Engine `hash` → `Result`；SM2 消息体 / SM3 输入体积上限；移除空 feature `ecb`。
+
+### 变更（破坏 / 软破坏）
+
+- **`xhsm.allow_hex_keys` 默认 `0`：** HEX import/export/`toHex`/`fromHex` 默认拒绝；生产无需再改 ini
+- **SM4 IV Binary-first：** `Sm4::generateIv` / `nonce` → 原始字节；`Sm4Key::encrypt`/`decrypt`/`ctrStream`/`gcmEncryptStream` 接受二进制 IV
+- **LowS 验签：** 先跑 ECC verify 再与 low-s 门控 AND（消除 high-s 快速拒绝时序差）
+- **`hmac_verify`：** 错误长度仍走定宽 CT 比较（无长度早退）
+- **SM3 / SM2 消息 DoS 门：** `MAX_HASH_INPUT` = 256 MiB；`MAX_SIGN_MESSAGE` = 1 MiB
+- **移除** 空 Cargo feature `ecb`（ECB 仍须 `allow_insecure_ecb=true`）
+
+### 新增 / 加固
+
+- GCM 一次性解密路径擦除 `j0` / tag / keystream 临时缓冲
+- CTR 流 Drop 注释诚实说明无法擦除 opaque cipher 状态
+- 单测锁定：超大消息/哈希、HMAC 错长、LowS 行为；PHP smoke 覆盖 HEX 拒绝 + 二进制 IV
+
+### 文档
+
+- README / CHANGELOG / migration / interop / threat-model；stubs / JS **1.8.0**
+
 ## 1.7.0 — 第四轮优缺点（options 未知键、R14 libsm compile-out、batch 上限）
 
 在 1.6.0 之后的 thin/hard/composable 一轮。Binary 优先；不恢复 Scenario；无伪反调试。

@@ -26,6 +26,7 @@ pub fn sign(sk: &Sm2PrivateKey, data: &[u8], encoding: SigEncoding) -> Result<Ve
 /// Sign with explicit [`Sm2SignOpts`] (preferred over combinatorial helpers).
 pub fn sign_with_opts(sk: &Sm2PrivateKey, data: &[u8], opts: Sm2SignOpts<'_>) -> Result<Vec<u8>> {
     require_nonempty_user_id(opts.user_id)?;
+    require_message_len(data)?;
     let ctx = SigCtx::new();
     let sk_n = load_sk(sk)?;
     let pk = ctx
@@ -67,6 +68,7 @@ pub fn verify_with_opts(
     opts: Sm2SignOpts<'_>,
 ) -> Result<bool> {
     require_nonempty_user_id(opts.user_id)?;
+    require_message_len(data)?;
     let ctx = SigCtx::new();
     let point = load_pk(pk)?;
     verify_one(
@@ -104,6 +106,13 @@ fn require_batch_len(len: usize) -> Result<()> {
         return Err(Error::invalid_param(
             "SM2 batch exceeds MAX_BATCH (10000 items)",
         ));
+    }
+    Ok(())
+}
+
+fn require_message_len(data: &[u8]) -> Result<()> {
+    if data.len() > super::MAX_SIGN_MESSAGE {
+        return Err(Error::invalid_param("SM2 message exceeds MAX_SIGN_MESSAGE"));
     }
     Ok(())
 }
@@ -158,6 +167,9 @@ pub fn sign_many_with_opts(
 ) -> Result<Vec<Vec<u8>>> {
     require_nonempty_user_id(opts.user_id)?;
     require_batch_len(messages.len())?;
+    for data in messages {
+        require_message_len(data)?;
+    }
     let ctx = SigCtx::new();
     let sk_n = load_sk(sk)?;
     let pk = ctx
@@ -183,20 +195,19 @@ fn verify_one(
     encoding: SigEncoding,
     policy: Sm2SigPolicy,
 ) -> Result<bool> {
+    require_message_len(data)?;
     let sig = decode_signature(signature, encoding)?;
-    if policy == Sm2SigPolicy::LowS && signature_is_high_s(&sig) {
-        return Ok(false);
-    }
     let digest = ctx
         .hash(user_id, point, data)
         .map_err(|_| Error::invalid_param("SM2 user id / hash failed"))?;
-    // Cryptographic reject → Ok(false). Only unparseable input / bad keys are Err
-    // (B-59: callers must distinguish format errors from invalid signatures).
-    match ctx.verify_raw(&digest, point, &sig) {
-        Ok(true) => Ok(true),
-        Ok(false) => Ok(false),
-        Err(_) => Ok(false),
-    }
+    // Always run ECC verify before LowS gate so high-s rejects are not a fast
+    // timing oracle vs cryptographically invalid signatures.
+    let crypto_ok = match ctx.verify_raw(&digest, point, &sig) {
+        Ok(true) => true,
+        Ok(false) | Err(_) => false,
+    };
+    let low_s_ok = policy != Sm2SigPolicy::LowS || !signature_is_high_s(&sig);
+    Ok(crypto_ok && low_s_ok)
 }
 
 fn require_nonempty_user_id(user_id: &str) -> Result<()> {

@@ -57,6 +57,9 @@ impl Sm2Engine for RustCryptoSm2Engine {
         opts: Sm2SignOpts<'_>,
     ) -> Result<Vec<u8>> {
         require_user_id(opts.user_id)?;
+        if data.len() > crate::sm2::MAX_SIGN_MESSAGE {
+            return Err(Error::invalid_param("SM2 message exceeds MAX_SIGN_MESSAGE"));
+        }
         let secret = load_secret(sk)?;
         let signing = SigningKey::new(opts.user_id, &secret)
             .map_err(|_| Error::invalid_key("invalid SM2 private key"))?;
@@ -75,11 +78,14 @@ impl Sm2Engine for RustCryptoSm2Engine {
         let public = load_public(pk)?;
         let verifying = VerifyingKey::new(opts.user_id, public)
             .map_err(|_| Error::invalid_key("invalid SM2 public key"))?;
-        let sig = decode_sig(signature, opts.encoding)?;
-        if opts.policy == Sm2SigPolicy::LowS && signature_is_high_s(&sig) {
-            return Ok(false);
+        if data.len() > crate::sm2::MAX_SIGN_MESSAGE {
+            return Err(Error::invalid_param("SM2 message exceeds MAX_SIGN_MESSAGE"));
         }
-        Ok(verifying.verify(data, &sig).is_ok())
+        let sig = decode_sig(signature, opts.encoding)?;
+        // Always verify before LowS gate (no fast high-s timing oracle).
+        let crypto_ok = verifying.verify(data, &sig).is_ok();
+        let low_s_ok = opts.policy != Sm2SigPolicy::LowS || !signature_is_high_s(&sig);
+        Ok(crypto_ok && low_s_ok)
     }
 
     fn encrypt_with_opts(

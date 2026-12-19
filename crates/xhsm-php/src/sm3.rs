@@ -18,7 +18,10 @@ pub struct Sm3;
 impl Sm3 {
     /// Hash binary `$data` → lowercase hex digest.
     pub fn hash(data: PhpBytes) -> Result<String, PhpException> {
-        guard(|| Ok(codec::hex_encode(&ENGINE.hash(data.as_slice()))))
+        guard(|| {
+            let dig = ENGINE.hash(data.as_slice()).map_err(map_err)?;
+            Ok(codec::hex_encode(&dig))
+        })
     }
 
     /// HMAC-SM3; `$key` and `$data` are binary → hex.

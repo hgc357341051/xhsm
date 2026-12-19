@@ -175,32 +175,34 @@ final class XhsmCrypto
 
     /**
      * @param string|\Xhsm\Sm4Key $key
+     * @param string $iv raw binary IV/nonce from Sm4::nonce / generateIv (≥1.8.0)
      * @param array<string,mixed> $opts mode / aad / wire (default GCM × HEX)
      */
     public static function encryptSm4(
         string|\Xhsm\Sm4Key $key,
-        string $ivHex,
+        string $iv,
         string $plaintext,
         array $opts = [],
         string $encoding = 'BASE64'
     ): string {
         $k = $key instanceof \Xhsm\Sm4Key ? $key : self::sm4Key($key, $encoding);
-        return $k->encrypt($ivHex, $plaintext, $opts);
+        return $k->encrypt($iv, $plaintext, $opts);
     }
 
     /**
      * @param string|\Xhsm\Sm4Key $key
+     * @param string $iv raw binary IV/nonce
      * @param array<string,mixed> $opts
      */
     public static function decryptSm4(
         string|\Xhsm\Sm4Key $key,
-        string $ivHex,
+        string $iv,
         string $ciphertext,
         array $opts = [],
         string $encoding = 'BASE64'
     ): string {
         $k = $key instanceof \Xhsm\Sm4Key ? $key : self::sm4Key($key, $encoding);
-        return $k->decrypt($ivHex, $ciphertext, $opts);
+        return $k->decrypt($iv, $ciphertext, $opts);
     }
 
     /** One-shot: HEX material → BINARY bytes (for file / Base64 env). Requires allow_hex_keys=1. */

@@ -10,11 +10,15 @@ use crate::error::{Error, Result};
 
 type HmacSm3 = Hmac<Sm3Digest>;
 
+/// Max cumulative input for SM3 one-shot / incremental hasher (DoS bound).
+pub const MAX_HASH_INPUT: usize = 256 << 20; // 256 MiB
+
 /// Incremental SM3 hasher (one-shot `hash` is equivalent to `update` + `finalize`).
 #[derive(Debug)]
 pub struct Hasher {
     inner: Sm3Digest,
     finalized: bool,
+    processed: usize,
 }
 
 impl Hasher {
@@ -22,6 +26,7 @@ impl Hasher {
         Self {
             inner: Sm3Digest::new(),
             finalized: false,
+            processed: 0,
         }
     }
 
@@ -31,7 +36,15 @@ impl Hasher {
                 "SM3 hasher already finalized; create a new Hasher",
             ));
         }
+        let new_len = self
+            .processed
+            .checked_add(data.len())
+            .ok_or_else(|| Error::invalid_param("SM3 input too large"))?;
+        if new_len > MAX_HASH_INPUT {
+            return Err(Error::invalid_param("SM3 input exceeds MAX_HASH_INPUT"));
+        }
         self.inner.update(data);
+        self.processed = new_len;
         Ok(())
     }
 
@@ -57,7 +70,15 @@ impl Default for Hasher {
     }
 }
 
-/// SM3 digest → 32 raw bytes.
+pub(crate) fn require_hash_input_len(data: &[u8]) -> Result<()> {
+    if data.len() > MAX_HASH_INPUT {
+        Err(Error::invalid_param("SM3 input exceeds MAX_HASH_INPUT"))
+    } else {
+        Ok(())
+    }
+}
+
+/// SM3 digest → 32 raw bytes (uncapped; prefer [`hash_checked`] at API boundaries).
 pub fn hash(data: &[u8]) -> [u8; 32] {
     let mut hasher = Sm3Digest::new();
     hasher.update(data);
@@ -65,6 +86,12 @@ pub fn hash(data: &[u8]) -> [u8; 32] {
     let mut out = [0u8; 32];
     out.copy_from_slice(&result);
     out
+}
+
+/// SM3 digest with [`MAX_HASH_INPUT`] DoS gate (Engine / PHP entry).
+pub fn hash_checked(data: &[u8]) -> Result<[u8; 32]> {
+    require_hash_input_len(data)?;
+    Ok(hash(data))
 }
 
 /// SM3 digest as lowercase hex (64 chars).
@@ -77,6 +104,7 @@ pub fn hash_hex(data: &[u8]) -> String {
 /// Key material is copied into a [`Zeroizing`] buffer for the duration of the
 /// MAC so the working copy is wiped when this function returns.
 pub fn hmac(key: &[u8], data: &[u8]) -> Result<[u8; 32]> {
+    require_hash_input_len(data)?;
     let key = Zeroizing::new(key.to_vec());
     let mut mac = HmacSm3::new_from_slice(key.as_ref())
         .map_err(|_| Error::invalid_key("HMAC-SM3 key initialization failed"))?;
@@ -93,12 +121,18 @@ pub fn hmac_hex(key: &[u8], data: &[u8]) -> Result<String> {
 }
 
 /// Constant-time HMAC-SM3 verify. Wrong length → `Ok(false)` (no oracle on tag size).
+///
+/// Always runs a full-width CT compare (pads/truncates the attacker tag view) so
+/// length mismatch is not a trivial early-return timing signal.
 pub fn hmac_verify(key: &[u8], data: &[u8], tag: &[u8]) -> Result<bool> {
     let expected = hmac(key, data)?;
-    if tag.len() != expected.len() {
-        return Ok(false);
-    }
-    Ok(bool::from(expected.as_slice().ct_eq(tag)))
+    let mut cmp = [0u8; 32];
+    let n = tag.len().min(expected.len());
+    cmp[..n].copy_from_slice(&tag[..n]);
+    // Length mismatch forces inequality even if the prefix matches.
+    let len_ok = tag.len() == expected.len();
+    let body_ok = bool::from(expected.as_slice().ct_eq(cmp.as_slice()));
+    Ok(len_ok && body_ok)
 }
 
 #[cfg(test)]
@@ -169,5 +203,34 @@ mod tests {
     #[test]
     fn hasher_empty_without_update() {
         assert_eq!(Hasher::new().finalize_hex().unwrap(), hash_hex(b""));
+    }
+
+    #[test]
+    fn hasher_rejects_oversize_update() {
+        let mut h = Hasher::new();
+        let huge = vec![0u8; MAX_HASH_INPUT + 1];
+        assert_eq!(
+            h.update(&huge).unwrap_err().kind(),
+            crate::error::ErrorKind::InvalidParam
+        );
+    }
+
+    #[test]
+    fn hmac_verify_wrong_length_is_false() {
+        let tag = hmac(b"key", b"data").unwrap();
+        assert!(!hmac_verify(b"key", b"data", &[]).unwrap());
+        assert!(!hmac_verify(b"key", b"data", &tag[..16]).unwrap());
+        let mut long = tag.to_vec();
+        long.push(0);
+        assert!(!hmac_verify(b"key", b"data", &long).unwrap());
+    }
+
+    #[test]
+    fn hash_checked_rejects_oversize() {
+        let huge = vec![0u8; MAX_HASH_INPUT + 1];
+        assert_eq!(
+            hash_checked(&huge).unwrap_err().kind(),
+            crate::error::ErrorKind::InvalidParam
+        );
     }
 }

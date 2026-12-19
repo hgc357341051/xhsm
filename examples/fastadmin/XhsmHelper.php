@@ -178,13 +178,14 @@ final class XhsmHelper
         return ['iv' => $iv, 'ct' => $ct, 'alg' => 'SM4-' . $mode];
     }
 
-    public static function decryptBody(string $profile, string $ivHex, string $ctHex, ?array $config = null): string
+    /** @param string $iv raw binary IV/nonce from encryptBody (≥1.8.0) */
+    public static function decryptBody(string $profile, string $iv, string $ct, ?array $config = null): string
     {
         $p = self::profile($profile, $config);
         if (self::algOf($p) !== 'sm4') {
             throw new \InvalidArgumentException('decryptBody needs alg=sm4');
         }
-        return self::sm4Key($p)->decrypt($ivHex, $ctHex, self::sm4Opts($p));
+        return self::sm4Key($p)->decrypt($iv, $ct, self::sm4Opts($p));
     }
 
     public static function sign(string $profile, string $body, ?array $config = null): string

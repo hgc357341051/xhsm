@@ -402,7 +402,7 @@ impl Sm4KeyHandle {
     #[php(optional = options)]
     pub fn encrypt(
         &self,
-        iv: String,
+        iv: PhpBytes,
         data: PhpBytes,
         options: Option<&ZendHashTable>,
     ) -> Result<PhpBytes, PhpException> {
@@ -417,7 +417,7 @@ impl Sm4KeyHandle {
     #[php(optional = options)]
     pub fn decrypt(
         &self,
-        iv: String,
+        iv: PhpBytes,
         data: PhpBytes,
         options: Option<&ZendHashTable>,
     ) -> Result<PhpBytes, PhpException> {
@@ -427,21 +427,21 @@ impl Sm4KeyHandle {
         })
     }
 
-    /// Incremental SM4-CTR from opaque key + hex IV (no key hex on the PHP heap).
+    /// Incremental SM4-CTR from opaque key + **raw binary** IV.
     #[php(name = "ctrStream")]
-    pub fn ctr_stream(&self, iv_hex: String) -> Result<crate::sm4::Sm4Ctr, PhpException> {
-        crate::sm4::Sm4Ctr::from_core_key(&self.inner, &iv_hex)
+    pub fn ctr_stream(&self, iv: PhpBytes) -> Result<crate::sm4::Sm4Ctr, PhpException> {
+        crate::sm4::Sm4Ctr::from_core_key(&self.inner, iv.as_slice())
     }
 
-    /// Incremental SM4-GCM encrypt. `$aad` is binary (default empty). Tag via `finalize()`.
+    /// Incremental SM4-GCM encrypt. `$iv` is raw binary; `$aad` binary (default empty).
     #[php(name = "gcmEncryptStream", optional = aad)]
     pub fn gcm_encrypt_stream(
         &self,
-        iv_hex: String,
+        iv: PhpBytes,
         aad: Option<PhpBytes>,
     ) -> Result<crate::sm4::Sm4Gcm, PhpException> {
         let aad_bytes = aad.as_ref().map(|b| b.as_slice()).unwrap_or(&[]);
-        crate::sm4::Sm4Gcm::from_core_key(&self.inner, &iv_hex, aad_bytes)
+        crate::sm4::Sm4Gcm::from_core_key(&self.inner, iv.as_slice(), aad_bytes)
     }
 
     /// @deprecated Prefer `export(Encoding::BINARY)` or `export(Encoding::HEX)`.

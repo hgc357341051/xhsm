@@ -1,7 +1,8 @@
 //! PHP INI gates for xhsm.
 //!
-//! - `xhsm.allow_hex_keys` (default `1` for compat): when `0`, HEX import/export/`toHex`/`fromHex`
-//!   are denied. Prefer `Encoding::BINARY`. **Production should set `0`** in `php.ini` (SYSTEM).
+//! - `xhsm.allow_hex_keys` (default `0` since 1.8.0): when `0`, HEX import/export/`toHex`/`fromHex`
+//!   are denied. Prefer `Encoding::BINARY` or Base64→BINARY. Set `1` in `php.ini` (SYSTEM) only
+//!   for legacy HEX bootstrap.
 //! - `xhsm.scrub_zend_strings` (default `0`): experimental best-effort wipe of unique
 //!   non-interned zend_strings after key material is copied into Rust.
 
@@ -14,7 +15,7 @@ pub fn startup(_ty: i32, mod_num: i32) -> i32 {
     let entries = vec![
         IniEntryDef::new(
             "xhsm.allow_hex_keys".to_owned(),
-            "1".to_owned(),
+            "0".to_owned(),
             &IniEntryPermission::System,
         ),
         IniEntryDef::new(
@@ -44,7 +45,7 @@ fn ini_truthy(name: &str, default: bool) -> bool {
 
 /// When false, HEX key boundary APIs are denied (`Unsupported`).
 pub fn allow_hex_keys() -> bool {
-    ini_truthy("xhsm.allow_hex_keys", true)
+    ini_truthy("xhsm.allow_hex_keys", false)
 }
 
 /// Experimental Zend-string scrub after key import copy.

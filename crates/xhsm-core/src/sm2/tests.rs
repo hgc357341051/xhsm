@@ -360,6 +360,14 @@ fn sign_verify_many_matches_oneshot() {
 }
 
 #[test]
+fn sign_rejects_oversize_message() {
+    let kp = generate_keypair().unwrap();
+    let huge = vec![0u8; super::MAX_SIGN_MESSAGE + 1];
+    let err = sign(&kp.private_key, &huge, SigEncoding::Der).unwrap_err();
+    assert_eq!(err.kind(), crate::error::ErrorKind::InvalidParam);
+}
+
+#[test]
 fn pke_rejects_oversize_plaintext() {
     let kp = generate_keypair().unwrap();
     let big = vec![0u8; MAX_PLAINTEXT + 1];
